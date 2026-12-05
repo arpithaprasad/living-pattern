@@ -119,7 +119,7 @@ button.floating { position: absolute; right: 18px; bottom: max(26px, env(safe-ar
 .warm .tut-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
 .warm h2 { margin-top: var(--space-2); }
 #tut-text { font-size: 18px; margin: 0 auto var(--space-6); max-width: 520px; }
-#tut-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+#tut-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); }
 .lp-gesture { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-3); padding: var(--space-6) var(--space-4) var(--space-6);
   border-radius: var(--radius-md); background: var(--theme-panel); color: var(--paper); text-align: center;
   transition: background .4s, opacity .4s, transform .4s, box-shadow .4s; }
@@ -228,3 +228,93 @@ button.floating { position: absolute; right: 18px; bottom: max(26px, env(safe-ar
   font: 11px/1.4 ui-monospace, monospace; background: rgba(255, 255, 255, .85); padding: 6px 8px; border-radius: 6px; }
 
 @media (prefers-reduced-motion: reduce) { .lp-gesture.is-current .glyph { animation: none; } }
+
+/* ---------- v1.5 comfort calibration ---------- */
+#calib { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-6); z-index: 15;
+  background: rgba(26, 14, 10, .7); opacity: 0; pointer-events: none; transition: opacity .35s; }
+#calib.show { opacity: 1; pointer-events: auto; }
+.card.calib { max-width: 860px; display: grid; grid-template-columns: 260px 1fr; gap: var(--space-8); align-items: center; }
+.calib-demo { position: relative; aspect-ratio: 1; border-radius: var(--radius-md); background: var(--theme-panel); overflow: hidden; }
+.calib-path { position: absolute; left: 50%; top: 42%; width: 46%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px dashed rgba(246, 238, 221, .45); border-radius: 50%; }
+.calib-elbow { position: absolute; left: 50%; bottom: 10%; width: 60%; height: 10px; transform: translateX(-50%); border-radius: 6px; background: var(--paper-deep); opacity: .5; }
+.calib-hand { position: absolute; left: 50%; top: 42%; width: 42%; aspect-ratio: 1; margin: -21% 0 0 -21%; animation: lp-circle 3.2s linear infinite; }
+.calib-hand svg { width: 100%; height: 100%; }
+@keyframes lp-circle { from { transform: rotate(0deg) translateX(23%) rotate(0deg); } to { transform: rotate(360deg) translateX(23%) rotate(-360deg); } }
+.calib-track { height: 8px; border-radius: 4px; background: var(--paper-deep); overflow: hidden; margin: var(--space-4) 0 var(--space-2); }
+#calib-bar { display: block; height: 100%; width: 0; background: var(--theme-accent); transition: width .15s; }
+.calib .row { margin-top: var(--space-2); gap: var(--space-6); }
+@media (max-width: 700px) { .card.calib { grid-template-columns: 1fr; } .calib-demo { max-width: 200px; } }
+
+/* ---------- v1.5 resting ---------- */
+#rest { position: absolute; inset: 0; display: grid; place-items: center; z-index: 6; pointer-events: none;
+  background: rgba(26, 14, 10, .45); opacity: 0; transition: opacity .5s; }
+#rest.show { opacity: 1; }
+.rest-pill { background: var(--paper); border: var(--border-ink); border-radius: var(--radius-pill); padding: var(--space-3) var(--space-6);
+  font-size: 18px; box-shadow: var(--shadow-print); }
+.rest-pill b { font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--jewel-maroon); margin-right: 4px; }
+
+/* undo sits left of Done */
+button.floating.undo { right: auto; left: 18px; background: var(--paper); }
+
+/* ---------- v1.5 gesture demos (looping animations of each gesture) ---------- */
+.gd { position: relative; width: 112px; aspect-ratio: 1; margin: 0 auto; }
+.gd-hand { position: absolute; inset: 0; }
+.gd-f { position: absolute; inset: 0; }
+.gd-f svg { width: 100%; height: 100%; }
+.gd--two .gd-f0 { animation: gd-a 2.4s ease-in-out infinite; }
+.gd--two .gd-f1 { animation: gd-b 2.4s ease-in-out infinite; }
+@keyframes gd-a { 0%, 38% { opacity: 1; } 50%, 88% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes gd-b { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
+.gd i { position: absolute; display: block; font-style: normal; }
+/* sweep: the open hand sways, leaves blow away */
+.gd--sweep .gd-hand { animation: gd-sway 1.6s ease-in-out infinite; }
+@keyframes gd-sway { 0%, 100% { transform: translateX(-16%) rotate(-6deg); } 50% { transform: translateX(16%) rotate(6deg); } }
+.gd-leaf { width: 10px; height: 6px; border-radius: 6px 0; background: #b58a3c; bottom: 14%; left: 30%; animation: gd-leaf 1.6s ease-out infinite; }
+.gd-leaf:nth-child(2) { left: 46%; animation-delay: .25s; background: #6f7a3a; }
+.gd-leaf:nth-child(3) { left: 60%; animation-delay: .5s; }
+@keyframes gd-leaf { 0% { transform: none; opacity: 1; } 100% { transform: translate(60px, -26px) rotate(160deg); opacity: 0; } }
+/* grab: open hand closes into a fist over the bowl */
+.gd-bowl { left: 22%; right: 22%; bottom: 2%; height: 16%; border-radius: 0 0 40px 40px; background: var(--paper-deep); opacity: .85; }
+.gd--grab .gd-hand { animation: gd-dip 2.4s ease-in-out infinite; }
+@keyframes gd-dip { 0%, 30% { transform: translateY(-10%); } 50%, 80% { transform: translateY(4%); } 100% { transform: translateY(-10%); } }
+/* dot: pinch, open, a dot falls */
+.gd-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--flour); left: 22%; top: 46%; opacity: 0; animation: gd-fall 2.4s ease-in infinite; }
+@keyframes gd-fall { 0%, 50% { opacity: 0; transform: none; } 55% { opacity: 1; } 85% { opacity: 1; transform: translateY(34px); } 100% { opacity: 0; transform: translateY(34px); } }
+/* draw / stick: the pointing hand travels and the line follows */
+.gd-trail { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gd-trail path { fill: none; stroke: var(--theme-title-on-panel); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: gd-line 2.4s ease-in-out infinite; }
+@keyframes gd-line { 0% { stroke-dashoffset: 100; } 70%, 100% { stroke-dashoffset: 0; } }
+.gd--draw .gd-hand, .gd--stick .gd-hand { width: 70%; height: 70%; animation: gd-path 2.4s ease-in-out infinite; }
+@keyframes gd-path { 0% { transform: translate(-6%, 30%); } 35% { transform: translate(18%, -2%); } 70%, 100% { transform: translate(52%, 12%); } }
+/* burst: bunched fingertips fling open, powder sprays */
+.gd-spark { width: 8px; height: 8px; border-radius: 50%; left: 30%; top: 30%; background: var(--kumkum); opacity: 0; animation: gd-spark 2.4s ease-out infinite; }
+.gd-spark:nth-child(2) { background: var(--turmeric); --dx: -30px; --dy: -14px; }
+.gd-spark:nth-child(3) { background: var(--marigold); --dx: -8px; --dy: 30px; }
+.gd-spark:nth-child(4) { background: var(--leaf); --dx: 24px; --dy: 22px; }
+.gd-spark:nth-child(5) { background: var(--kumkum); --dx: -28px; --dy: 18px; }
+@keyframes gd-spark { 0%, 50% { opacity: 0; transform: none; } 55% { opacity: 1; } 90% { opacity: 0; transform: translate(var(--dx, 26px), var(--dy, -24px)); } 100% { opacity: 0; } }
+/* undo: the open hand waves left */
+.gd--undo .gd-hand { animation: gd-left 1.6s ease-in infinite; }
+@keyframes gd-left { 0% { transform: translateX(22%); opacity: 0; } 15% { opacity: 1; } 80% { transform: translateX(-26%); opacity: 1; } 100% { transform: translateX(-30%); opacity: 0; } }
+.gd-arrow { left: 4%; top: 4%; font-size: 26px; color: var(--theme-title-on-panel); font-weight: 700; }
+/* plaster: the palm circles, the red-earth wash spreads */
+.gd--plaster .gd-hand { animation: gd-round 2.2s linear infinite; }
+@keyframes gd-round { from { transform: rotate(0deg) translateX(12%) rotate(0deg); } to { transform: rotate(360deg) translateX(12%) rotate(-360deg); } }
+.gd-wash { inset: 18%; border-radius: 50%; background: #a4442a; opacity: .45; animation: gd-wash 2.2s ease-out infinite; }
+@keyframes gd-wash { 0% { transform: scale(.3); } 100% { transform: scale(1.1); } }
+/* dip: the hand dips into the paste */
+.gd--dip .gd-hand { animation: gd-dip 1.8s ease-in-out infinite; }
+/* tap: a quick tap leaves a dot */
+.gd--tap .gd-hand { animation: gd-tap 1.2s ease-in-out infinite; }
+@keyframes gd-tap { 0%, 100% { transform: translateY(-6%); } 40% { transform: translateY(4%) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .gd *, .gd { animation: none !important; } .gd--two .gd-f1 { opacity: 0; } }
+
+/* coach card: watch the gesture, then try it */
+#coach { position: absolute; left: 18px; bottom: 96px; z-index: 7; display: flex; gap: var(--space-4); align-items: center;
+  background: var(--theme-panel); color: var(--paper); border-radius: var(--radius-md); padding: var(--space-3) var(--space-6) var(--space-3) var(--space-3);
+  box-shadow: var(--shadow-lift); max-width: 420px; opacity: 0; transform: translateY(12px); transition: opacity .4s, transform .4s; pointer-events: none; }
+#coach.show { opacity: 1; transform: none; }
+#coach .gd { width: 96px; flex: none; }
+#coach b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--theme-title-on-panel); line-height: 1.1; }
+#coach span { font-size: 15px; line-height: 21px; }
+.lp-gesture .gd { width: 100px; } @media (max-width: 1000px) { #tut-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -1,7 +1,13 @@
-// hands.js — MediaPipe hand tracking + three gestures:
-//   point  → a cursor (between thumb and index tip)
-//   pinch  → fires onPinch once per pinch
-//   swipe  → an open hand moving quickly sideways fires onSwipe
+// hands.js — MediaPipe hand tracking.
+// v1.5: every action has its own hand SHAPE, so the tracker can't confuse them.
+//   pose 'open'  → all four fingers out        (sweep, plaster, lift the pen / stop)
+//   pose 'point' → index out, the rest curled   (draw)
+//   pose 'fist'  → all curled                   (grab flour / paste from a bowl)
+//   pose 'pinch' → thumb + index touching       (drop a dot: pinch, then open)
+//   pose 'bunch' → all five fingertips together (holding coloured powder)
+//   pose 'v'     → index + middle out           (recalibrate, held 1 s)
+//   burst        → 'bunch' opening to 'open' quickly (sprinkle the powder)
+// A pose only counts once it has been stable for a few frames (no flicker).
 
 import { HandLandmarker, FilesetResolver }
   from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.mjs';
@@ -23,6 +29,30 @@ export class Hands {
     this._lastVideoTime = -1;
     this._trail = [];
     this._swipeCooldown = 0;
+    this.pose = 'none'; this.poseSince = 0; this._raw = 'none'; this._rawN = 0;
+    this.grabCount = 0; this.burstCount = 0; this.vHold = 0;
+    this.rawCursor = null;   // fingertip before calibration mapping
+    this.lastSeen = 0;
+  }
+
+  // the hand's shape from the 21 landmarks (P mirrored, size = wrist→middle knuckle)
+  _classify(P, size, pinchD) {
+    const W = P[0];
+    const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(P[t], W) > dist(P[p], W) * 1.12);
+    const curled = [[8, 5], [12, 9], [16, 13], [20, 17]].map(([t, m]) => dist(P[t], W) < dist(P[m], W) * 1.25);
+    const tips = [4, 8, 12, 16, 20].map((i) => P[i]);
+    const cx = tips.reduce((a, p) => a + p.x, 0) / 5, cy = tips.reduce((a, p) => a + p.y, 0) / 5;
+    const spread = Math.max(...tips.map((p) => Math.hypot(p.x - cx, p.y - cy))) / size;
+    const reach = Math.hypot(cx - W.x, cy - W.y) / size;
+    const n = ext.filter(Boolean).length;
+    if (spread < 0.42 && reach > 1.05) return 'bunch';
+    if (pinchD < 0.34 && !(ext[1] && ext[2] && ext[3])) return 'pinch';
+    if (pinchD < 0.34) return 'pinch';
+    if (n === 0 && curled.filter(Boolean).length >= 3) return 'fist';
+    if (ext[0] && !ext[1] && !ext[2] && !ext[3]) return 'point';
+    if (ext[0] && ext[1] && !ext[2] && !ext[3]) return 'v';
+    if (n >= 4 && pinchD > 0.5) return 'open';
+    return 'other';
   }
 
   async init() {
@@ -41,7 +71,8 @@ export class Hands {
     this._lastVideoTime = video.currentTime;
     const res = this.lm.detectForVideo(video, now);
     const h = res.landmarks && res.landmarks[0];
-    if (!h) { this.present = false; this.pinching = false; this.rub = 0; this.rubbing = false; this._trail = []; return; }
+    if (!h) { this.present = false; this.pinching = false; this.rub = 0; this.rubbing = false; this._trail = []; this.pose = 'none'; this._raw = 'none'; this.vHold = 0; return; }
+    this.lastSeen = now;
     this.present = true;
 
     // mirror x so it matches the selfie view
@@ -49,7 +80,14 @@ export class Hands {
     const size = dist(P[0], P[9]) || 0.1;                 // wrist → middle knuckle
     const pinchD = dist(P[4], P[8]) / size;
 
-    const target = { x: P[8].x, y: P[8].y };   // index fingertip
+    // the cursor follows the index fingertip; while the fingers are curled
+    // (fist, bunch, pinch) it follows where that fingertip would be, so
+    // grabbing or pinching doesn't make the cursor jump
+    const shaped = this.pose === 'fist' || this.pose === 'bunch' || this.pose === 'pinch';
+    const target = shaped
+      ? { x: P[5].x + (P[5].x - P[0].x) * 0.8, y: P[5].y + (P[5].y - P[0].y) * 0.8 }
+      : { x: P[8].x, y: P[8].y };
+    this.rawCursor = target;
     this.cursor = this.cursor
       ? { x: this.cursor.x + (target.x - this.cursor.x) * 0.45, y: this.cursor.y + (target.y - this.cursor.y) * 0.45 }
       : target;
@@ -87,6 +125,20 @@ export class Hands {
     const ext = [[8, 6], [12, 10], [16, 14], [20, 18]]
       .filter(([tip, pip]) => dist(P[tip], P[0]) > dist(P[pip], P[0]) * 1.12).length;
     this.openPalm = ext >= 4 && pinchD > 0.5;
+
+    // pose, debounced: the same raw shape for 3 video frames in a row
+    const raw = this._classify(P, size, pinchD);
+    this._rawN = raw === this._raw ? this._rawN + 1 : 1; this._raw = raw;
+    if (raw !== this.pose && this._rawN >= 3 && raw !== 'other') {
+      const prev = this.pose, prevSince = this.poseSince;
+      this.pose = raw; this.poseSince = now;
+      if (raw === 'fist') this.grabCount++;
+      // burst: powder held in bunched fingers, then flung open quickly
+      if (raw === 'open' && (prev === 'bunch' || (this._lastBunch && now - this._lastBunch < 450))) this.burstCount++;
+      if (prev === 'bunch') this._lastBunch = now;
+    }
+    if (this.pose === 'bunch') this._lastBunch = now;
+    this.vHold = this.pose === 'v' ? (now - this.poseSince) / 1000 : 0;
 
     // swipe: open palm travels > 35% of the frame sideways within 400 ms
     this._trail.push({ t: now, x: P[9].x, y: P[9].y });

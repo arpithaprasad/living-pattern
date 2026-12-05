@@ -17,6 +17,8 @@ import { ColourLayer, PALETTE, colourFor } from './colour.js';
 import { buildMotifKolam, PathEngine } from './motifs.js';
 import { Tutorial } from './tutorial.js';
 import { Ritual, TUNE } from './ritual.js';
+import { GLYPH } from './glyphs.js';
+import { demoHTML } from './demos.js';
 import { COPY } from './content.js';
 import { TestLog } from './log.js';
 
@@ -29,6 +31,7 @@ const CONFIG = {
   symmetric: q.get('sym') !== 'none',
   tutorial: q.get('tutorial') !== '0' && !q.get('level'),   // the gesture warm-up (skip with ?tutorial=0)
   voice: q.get('voice') === '1' || q.get('mode') === 'free',  // the mic is only needed for the old voice modes
+  calib: q.get('calib') === '1',   // force the comfort calibration even if one is saved
   freeSpeed: 2.4,      // segments / second while humming (free mode)
   guidedSpeed: 1.36,   // a section (3 segments) ≈ one 4-note phrase (2.2 s)
   section: 3,          // segments per sung phrase
@@ -106,9 +109,14 @@ video.addEventListener('loadedmetadata', layout);
 // your fingertip in the camera → the same spot on screen, so the cursor sits
 // right on your real finger in the camera surface
 // the middle 60% of the camera covers the whole screen, so small hand moves are enough
+// comfort calibration: the box (in camera space) your hand moves in while
+// your elbow rests on the table. That small box covers the whole screen, so
+// you never have to hold your arm up high. Saved in this browser.
+const CALIB_DEFAULT = { x0: 0.2, x1: 0.8, y0: 0.15, y1: 0.85 };
+let CALIB = (() => { try { return JSON.parse(localStorage.getItem('lp-calib')) || { ...CALIB_DEFAULT }; } catch { return { ...CALIB_DEFAULT }; } })();
 const handToScreen = (p) => ({
-  x: Math.min(1, Math.max(0, (p.x - 0.2) / 0.6)) * view.w,
-  y: Math.min(1, Math.max(0, (p.y - 0.15) / 0.7)) * view.h,
+  x: Math.min(1, Math.max(0, (p.x - CALIB.x0) / (CALIB.x1 - CALIB.x0))) * view.w,
+  y: Math.min(1, Math.max(0, (p.y - CALIB.y0) / (CALIB.y1 - CALIB.y0))) * view.h,
 });
 const screenToLattice = (p) => [(p.x - view.gx) / view.unit, (p.y - view.gy) / view.unit];
 
@@ -692,6 +700,7 @@ function startRitual(id) {
   layout();
   logPhaseEnd();
   TH = new Ritual(opts);
+  { const CK = { sweep: 'sweep', dots: 'grab', draw: 'draw', free: 'draw', colour: 'burst' }; if (CK[TH.phase] && S.pointerSource === 'hand') setTimeout(() => coach(CK[TH.phase]), 600); }
   logRitualStart();
   G.big = id === 4;
   S.playing = true; S.revealed = false;
@@ -740,7 +749,7 @@ function logPhaseEnd() {
 }
 function logRitualStart() { LG.phase = TH.phase; LG.start = performance.now(); LG.wasOff = false; LG.wasHolding = false; }
 function logRitualEvent(e) {
-  if (e.type === 'phase') { logPhaseEnd(); if (e.phase !== 'done') { LG.phase = e.phase; LG.start = performance.now(); } log.save(); }
+  if (e.type === 'phase') { const CK = { sweep: 'sweep', dots: 'grab', draw: 'draw', free: 'draw', colour: 'burst' }; if (CK[e.phase] && S.pointerSource === 'hand') coach(CK[e.phase]); logPhaseEnd(); if (e.phase !== 'done') { LG.phase = e.phase; LG.start = performance.now(); } log.save(); }
   if (e.type === 'pickup') { log.count('pickups'); log.count(e.pinch ? 'pickups_pinch' : 'pickups_hold'); }
   if (e.type === 'empty') log.count('flour_empty');
   if (e.type === 'dot') log.count(e.how === 'pinch' ? 'dots_pinch' : e.how === 'click' ? 'dots_click' : 'dots_hold');
@@ -764,15 +773,77 @@ function logRitualFrame(dt, inp) {
   LG.saveT += dt; if (LG.saveT > 5) { LG.saveT = 0; log.save(); }   // autosave every few seconds
 }
 
+// ---------- rest & comfort calibration (v1.5) ----------
+// Lowering your hand out of view pauses everything ("resting"); raising it
+// resumes. After ~3 minutes with the arm up, a gentle nudge to rest.
+function restFrame(now, dt) {
+  if (S.calibrating) return true;
+  if (!hands || S.pointerSource !== 'hand') return false;
+  const gone = !hands.present && now - hands.lastSeen > 1500;
+  if (gone) {
+    if (!S.resting) { S.resting = true; S.restStart = now; S.armT = 0; log.count('rests'); $('rest').classList.add('show'); }
+    return true;
+  }
+  if (S.resting) { S.resting = false; $('rest').classList.remove('show'); log.add('rest_s', (now - S.restStart) / 1000); }
+  S.armT = (S.armT || 0) + dt;
+  if (S.armT > 180) { S.armT = 0; say(COPY.restNudge, 6000); }
+  return false;
+}
+
+const CAL = { samples: [], t: 0, need: 4.5, then: null };
+function startCalib(then = null) {
+  if (!hands || S.calibrating) { if (then) then(); return; }
+  S.calibrating = true; CAL.samples = []; CAL.t = 0; CAL.then = then;
+  $('calib-bar').style.width = '0%'; $('calib-status').textContent = COPY.calib.waiting;
+  $('calib').classList.add('show');
+  log.count('calibrations');
+}
+function calibFrame(dt) {
+  if (!S.calibrating) return;
+  if (hands && hands.present && hands.cursor) {
+    CAL.t += dt; CAL.samples.push({ ...hands.cursor });
+    $('calib-status').textContent = COPY.calib.moving;
+  } else $('calib-status').textContent = COPY.calib.waiting;
+  $('calib-bar').style.width = `${Math.min(100, CAL.t / CAL.need * 100)}%`;
+  if (CAL.t >= CAL.need) finishCalib(false);
+}
+function finishCalib(skipped) {
+  if (!S.calibrating) return;
+  if (!skipped && CAL.samples.length > 20) {
+    const q = (arr, f) => { const a = [...arr].sort((m, n) => m - n); return a[Math.max(0, Math.min(a.length - 1, Math.round(f * (a.length - 1))))]; };
+    const xs = CAL.samples.map((p) => p.x), ys = CAL.samples.map((p) => p.y);
+    let x0 = q(xs, 0.05), x1 = q(xs, 0.95), y0 = q(ys, 0.05), y1 = q(ys, 0.95);
+    // a little margin, and never smaller than 22% of the camera view
+    const grow = (a, b, min) => { const c = (a + b) / 2, h = Math.max(min, (b - a) * 1.15) / 2; return [Math.max(0, c - h), Math.min(1, c + h)]; };
+    [x0, x1] = grow(x0, x1, 0.22); [y0, y1] = grow(y0, y1, 0.22);
+    CALIB = { x0, x1, y0, y1 };
+    try { localStorage.setItem('lp-calib', JSON.stringify(CALIB)); } catch {}
+    log.set('calib', `${Math.round((x1 - x0) * 100)}% × ${Math.round((y1 - y0) * 100)}% of the camera`);
+    say(COPY.calib.done, 3000);
+  } else log.set('calib', log.s.calib || 'skipped');
+  S.calibrating = false;
+  $('calib').classList.remove('show');
+  const f = CAL.then; CAL.then = null; if (f) f();
+}
+
 function ritualFrame(now, dt, finger, pointerFresh) {
   // hand: pinch / open palm / rubbing from the tracker. Mouse: holding the
   // button counts as a pinch (so everything can be tried without a camera)
   const hand = S.pointerSource === 'hand' && !!(hands && hands.present);
-  const pinching = hand ? !!hands.pinching : !!S.mouseDown;
+  // resting (hand lowered out of view): everything waits, nothing is drawn
+  if (restFrame(now, dt)) { finger = null; pointerFresh = false; }
+  const pose = hand ? hands.pose : null;
+  const pinching = hand ? pose === 'pinch' : !!S.mouseDown;
+  const grab = hand && hands.grabCount !== G.lastGrab; if (hand) G.lastGrab = hands.grabCount;
+  const burst = hand && hands.burstCount !== G.lastBurst; if (hand) G.lastBurst = hands.burstCount;
   const inp = {
-    hand, pinching,
+    hand, pose, pinching,
     pinchStart: pinching && !G.wasPinching, pinchEnd: !pinching && G.wasPinching,
-    open: hand && !!hands.openPalm, rubbing: hand ? !!hands.rubbing : !!S.mouseDown,
+    open: hand && pose === 'open',
+    drawing: hand ? pose === 'point' : !!S.mouseDown,           // flour falls while you point
+    holdingPowder: hand ? pose === 'bunch' : !!S.mouseDown,      // bunched fingers hold the colour
+    grab: grab || (!hand && !!S.ritualClick), burst,
+    rubbing: hand ? (pose === 'bunch' || !!hands.rubbing) : !!S.mouseDown,
     click: false,
   };
   G.wasPinching = pinching;
@@ -791,6 +862,9 @@ function ritualFrame(now, dt, finger, pointerFresh) {
     }
     if (e.type === 'pickup') { G.puffUntil = now + 90; if (e.pinch) log.count('pinch_fills'); if (!G.pickedOnce) { G.pickedOnce = true; say(COPY.ritual.picked, 2600); } }
     if (e.type === 'empty') say(COPY.ritual.empty, 3500);
+    if (e.type === 'burst') { G.puffUntil = now + 160; log.count('bursts'); const [x, y] = R.L(view, e.x, e.y); for (let i = 0; i < 18; i++) R.sprinkleAt(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 40, 1.4); }
+    if (e.type === 'undo') { log.count('undos'); say(COPY.undone, 1500); }
+    if (e.type === 'pickup' && e.grab) log.count('grabs');
     if (e.type === 'dot') { G.puffUntil = now + 110; const [x, y] = R.L(view, e.x, e.y); for (let i = 0; i < 6; i++) R.sprinkleAt(x, y, 1); }
     if (e.type === 'lineStart') { log.first('t_first_line'); const t = TH.guides[e.line].text; if (t) say(t, 6000); }
     if (e.type === 'lineDone') {
@@ -800,6 +874,7 @@ function ritualFrame(now, dt, finger, pointerFresh) {
   }
   // a fact now and then during the slower parts (laying dots, colouring, free drawing)
   if (['dots', 'colour', 'free'].includes(TH.phase) && TH.t > 6 && Math.random() < dt / 25) showFact();
+  $('btn-undo').hidden = !(TH.phase === 'free' || TH.phase === 'colour');
   R.drawBackground(ctx, view, null);
   TH.draw(ctx, view, now);
   R.drawMotes(ctx, dt);
@@ -981,6 +1056,7 @@ $('tutorial').addEventListener('pointerdown', (e) => { if (!e.target.closest('bu
 window.addEventListener('pointerup', () => { if (S.mouseDown && tutorial.active) tutorial.mouseUp(); S.mouseDown = false; });
 canvas.addEventListener('pointerleave', () => { S.mouseDown = false; });
 window.addEventListener('keydown', (e) => {
+  if ((e.key === 'z' || e.key === 'Z') && TH && G.mode === 'ritual') { TH.undo(); return; }
   if (!S.started) return;
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1022,6 +1098,22 @@ function goHome(quiet = false) {
 }
 $('btn-home').onclick = goHome;
 $('btn-reset').onclick = () => { if (S.started) { hideReveal(); if (engine.started) sweep(1); else showPicker(); } };
+{ const ch = document.querySelector('.calib-hand'); if (ch) ch.innerHTML = GLYPH.point; }
+// coach card: the first time a gesture is needed, show it looping for a few seconds
+const coached = new Set();
+let coachTimer = 0;
+function coach(key, force) {
+  if (!force && coached.has(key)) return; coached.add(key);
+  const c = COPY.coach[key]; const el = $('coach'); if (!c || !el) return;
+  el.innerHTML = `${demoHTML(key)}<div><b>${c[0]}</b><span>${c[1]}</span></div>`;
+  el.classList.add('show'); clearTimeout(coachTimer);
+  coachTimer = setTimeout(() => el.classList.remove('show'), 5000);
+}
+window.__coach = coach;
+$('btn-undo').onclick = () => { if (TH) TH.undo(); };
+$('calib-skip').onclick = () => finishCalib(true);
+$('calib-reset').onclick = () => { CALIB = { ...CALIB_DEFAULT }; try { localStorage.removeItem('lp-calib'); } catch {} ; log.set('calib', 'default'); finishCalib(true); };
+$('btn-calib').onclick = () => { if (hands) startCalib(); else say(COPY.calib.noHands, 3000); };
 $('btn-help').onclick = () => { if (!S.started) return; goHome(true); hidePicker(); tutorial.start(); };
 $('btn-info').onclick = () => {
   log.set('info_opened', 'yes');
@@ -1119,10 +1211,11 @@ $('start-btn').onclick = async () => {
     const { Hands } = await import('./hands.js');
     const h = new Hands();
     await h.init();
-    h.onSwipe = (dir) => { log.count('swipes'); return tutorial.active ? tutorial.swiped() : G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
+    h.onSwipe = (dir) => { log.count('swipes'); if (tutorial.active) return tutorial.swiped(); if (G.mode === 'ritual' && TH && dir < 0 && (TH.phase === 'free' || TH.phase === 'colour')) return TH.undo(); return G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
     hands = h;
     log.set('hand_tracking', 'ok');
     tutorial.handsReady = true;
+    if (!localStorage.getItem('lp-calib') || CONFIG.calib) startCalib();
   } catch (err) {
     console.warn('hand tracking failed', err);
     tutorial.handsFailed = true;
@@ -1150,13 +1243,16 @@ function frameBody(now) {
       } else S.fingerNorm = null;
     }
   }
+  if (S.calibrating) calibFrame(dt);
+  else if (S.started && hands && hands.vHold > 1 && !tutorial.active) startCalib();   // ✌ held 1 s = recalibrate
   const pointerFresh = S.pointer && now - S.pointerSeen < (S.pointerSource === 'hand' ? 400 : 3000);
   if (pointerFresh && S.playing && engine.started) S.fingerEverSeen = true;
-  if (S.started && tutorial.active) {
+  if (S.started && tutorial.active && !S.calibrating) {
     const hand = S.pointerSource === 'hand' && !!(hands && hands.present);
     tutorial.update(dt, now, {
       hand, cursor: pointerFresh ? { x: S.pointer.x / view.w, y: S.pointer.y / view.h } : null,
       pinching: hand && !!hands.pinching, open: hand && !!hands.openPalm, rubbing: hand && !!hands.rubbing, mouseDown: !!S.mouseDown,
+      pose: hand ? hands.pose : null, bursts: hand ? hands.burstCount : 0,
     });
   }
   const finger = pointerFresh ? screenToLattice(S.pointer) : null;

@@ -18,7 +18,8 @@
     <button id="btn-home" title="back to the levels (Esc)" aria-label="Back to levels">⌂</button>
     <button id="btn-drone" title="mute the drone" aria-label="Mute drone">♪</button>
     <button id="btn-reset" title="fresh start" aria-label="Reset pattern">↺</button>
-    <button id="btn-help" title="warm up your hands" aria-label="Gesture warm-up">✋</button>
+    <button id="btn-calib" title="recalibrate (or hold ✌ for a second)" aria-label="Recalibrate your comfort zone">⟲</button>
+      <button id="btn-help" title="warm up your hands" aria-label="Gesture warm-up">✋</button>
     <button id="btn-info" title="what’s a kolam?" aria-label="About kolam">?</button>
   </div>
 
@@ -27,6 +28,28 @@
     <span class="track"><span id="meter-fill"></span><span class="mark"></span></span>
     <span id="meter-label">listening</span>
   </div>
+
+  <!-- v1.5 comfort calibration: your small, relaxed movement covers the whole screen -->
+  <section id="calib" role="dialog" aria-labelledby="calib-title">
+    <div class="card calib">
+      <div class="calib-demo" aria-hidden="true"><div class="calib-elbow"></div><div class="calib-hand"></div><div class="calib-path"></div></div>
+      <div class="calib-text">
+        <span class="kicker">Comfort zone</span>
+        <h2 id="calib-title">Rest your elbow</h2>
+        <p>Put your elbow on the table and move your hand in a slow circle, only as big as feels easy. That small circle will cover the whole doorstep, so your arm never has to reach.</p>
+        <div class="calib-track"><span id="calib-bar"></span></div>
+        <p id="calib-status" class="small" aria-live="polite"></p>
+        <div class="row"><button id="calib-skip" class="link">skip</button><button id="calib-reset" class="link">use the default</button></div>
+        <p class="small">Hold up ✌ for a second, or press ⟲, to do this again any time.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- v1.5 resting: lower your hand and everything waits -->
+  <div id="coach" aria-live="polite"></div>
+  <section id="rest" aria-live="polite">
+    <div class="rest-pill"><b>Resting</b> · raise your hand when you’re ready</div>
+  </section>
 
   <section id="tutorial" role="dialog" aria-labelledby="tut-title">
     <div class="card warm">
@@ -119,6 +142,7 @@
     </div>
   </section>
 
+  <button id="btn-undo" class="floating undo" hidden title="undo (or wave your open hand to the left, or press Z)">↶ Undo</button>
   <button id="colour-done" class="floating" hidden></button>
 
   <pre id="debug" hidden></pre>

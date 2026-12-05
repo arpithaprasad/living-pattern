@@ -4,7 +4,7 @@
 // Each tile fills as the camera sees the gesture, turns peacock with a ✓,
 // and the next one lights up. With a mouse every gesture has a stand-in.
 
-import { GLYPH } from './glyphs.js';
+import { demoHTML } from './demos.js';
 import { COPY } from './content.js';
 
 const STEPS = COPY.warmup.steps;   // [{ key, name, how, mouse, why }]
@@ -30,7 +30,7 @@ export class Tutorial {
     $('#tut-skip').textContent = COPY.warmup.skip;
     $('#tut-tiles').innerHTML = STEPS.map((s, i) => `
       <div class="lp-gesture" data-i="${i}">
-        ${GLYPH[s.key]}
+        ${demoHTML(s.key)}
         <div class="lp-gesture__name">${s.name}</div>
         <div class="lp-gesture__how">${s.how}</div>
         <div class="lp-gesture__bar"><span></span></div>
@@ -46,7 +46,7 @@ export class Tutorial {
   }
 
   reset() {
-    this.prog = 0; this.stepT = 0; this.last = null; this.drops = 0;
+    this.prog = 0; this.stepT = 0; this.last = null; this.drops = 0; this.lastBursts = undefined;
     this.wasPinch = false; this.passed = false;
   }
 
@@ -98,7 +98,11 @@ export class Tutorial {
   }
 
   // with a mouse, each click is a dot (counted on release, so a quick click is never missed)
-  mouseUp() { if (this.active && !this.passed && STEPS[this.step] && STEPS[this.step].key === 'drop' && !this.handActive) this.drops++; }
+  mouseUp() {
+    const k = this.active && !this.passed && STEPS[this.step] && STEPS[this.step].key;
+    if (k === 'dot' || k === 'burst') this.drops++;
+    if (k === 'grab') this.prog = 1;
+  }
 
   // a swipe event from the hand tracker counts as a sweep straight away
   swiped() { if (this.active && STEPS[this.step] && STEPS[this.step].key === 'sweep') this.pass(); }
@@ -116,19 +120,24 @@ export class Tutorial {
 
     if (s.key === 'sweep') {
       // an open hand travelling sideways (or, with a mouse, just moving across)
-      if (hand ? inp.open : !!c) gain = dx / 0.9;
-    } else if (s.key === 'drop') {
+      if (hand ? inp.pose === 'open' : !!c) gain = dx / 0.9;
+    } else if (s.key === 'grab') {
+      // a fist, held for a moment
+      if (hand) gain = inp.pose === 'fist' ? dt / 0.4 : 0;
+    } else if (s.key === 'dot') {
       // a pinch that opens again = one dot. Two dots and you have it.
       this.handActive = hand;
-      if (hand) { if (this.wasPinch && !inp.pinching) this.drops++; this.wasPinch = inp.pinching; }
+      if (hand) { const p = inp.pose === 'pinch'; if (this.wasPinch && !p) this.drops++; this.wasPinch = p; }
       this.prog = this.drops / 2;
     } else if (s.key === 'draw') {
-      // keep pinching while the hand moves: the flour trails behind
-      if (hand ? inp.pinching : inp.mouseDown) gain = moved / 0.4;
-    } else if (s.key === 'rub') {
-      if (hand ? inp.rubbing : inp.mouseDown) gain = dt / 1.2;
+      // point while the hand moves: the flour trails behind
+      if (hand ? inp.pose === 'point' : inp.mouseDown) gain = moved / 0.4;
+    } else if (s.key === 'burst') {
+      // bunched fingertips flung open, twice
+      if (hand && inp.bursts !== this.lastBursts) { if (this.lastBursts !== undefined) this.drops++; this.lastBursts = inp.bursts; }
+      this.prog = this.drops / 2;
     }
-    if (s.key !== 'drop') this.prog = Math.min(1, this.prog + gain);
+    if (s.key !== 'dot' && s.key !== 'burst') this.prog = Math.min(1, this.prog + gain);
     this.tiles[this.step].querySelector('.lp-gesture__bar span').style.width = `${Math.round(this.prog * 100)}%`;
     if (this.prog >= 1) { this.pass(); return; }
 
@@ -137,8 +146,9 @@ export class Tutorial {
     if (!this.handsReady && !this.handsFailed) this.status(W.waking);
     else if (this.handsFailed) this.status(s.mouse);
     else if (!hand) this.status(this.stepT > 2 ? W.showHand : '');
-    else if (s.key === 'sweep' && !inp.open) this.status(W.openUp);
-    else if (s.key === 'drop' && this.drops === 1) this.status(W.oneMore);
+    else if (s.key === 'sweep' && inp.pose !== 'open') this.status(W.openUp);
+    else if (inp.pose && this.stepT > 2) this.status(W.seeing(inp.pose));
+    else if ((s.key === 'dot' || s.key === 'burst') && this.drops === 1) this.status(W.oneMore);
     else if (this.prog > 0.05) this.status(W.keepGoing);
     else this.status(this.stepT > 6 ? s.why : '');
   }

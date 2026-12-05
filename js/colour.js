@@ -221,6 +221,10 @@ export class ColourLayer {
     ctx.restore();
   }
 
+  // undo support: copy / restore every coloured pixel
+  snapshot() { return this.colour.slice(); }
+  restore(a) { this.colour.set(a); this.pour = null; this.dirty = true; }
+
   filledCount() { let n = 0; for (let i = 0; i < this.colour.length; i++) if (this.colour[i]) n++; return n; }
 
   // draw the coloured powder under the kolam's lines

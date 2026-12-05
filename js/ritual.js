@@ -31,7 +31,9 @@ export const TUNE = {
   broom: 1.7, broomFinger: 0.55, broomMouse: 1.3, broomMinSpeed: 1.2, // sweep reach: open hand / pointing finger / mouse; how fast to move
   dotHold: 1.2, dotReach: 0.65,            // drop a dot (hold = slow fallback if pinching doesn't register)
   startHold: 0.15, startReach: 0.6,        // pinch at "start here" to begin
-  pinchToDraw: true,                       // flour only falls while pinching (false: just pull with your finger)
+  pinchToDraw: true,                       // flour only falls while you point (v1.5: a pointing index finger; false: always)
+  settle: 0.4,                             // colour: rest on a shape this long before any powder falls
+  burstFill: 0.5, holdFill: 0.3,           // colour: one burst fills this much of a shape; bunched fingers trickle at this speed
   pull: 0.8,                               // how close to the path your finger must be to pull the pen
   lookAhead: 3,                            // how far ahead (units) the pen can be pulled to in one go
   maxSpeed: 8,                             // units / s the pen can travel
@@ -97,7 +99,7 @@ export class Ritual {
     if (opts.colourBase) {
       this.layer = new ColourLayer(this.W, 420, !!opts.colourBase.whole);
       this.layer.build(opts.colourBase.lines, opts.colourBase.rotations, this.c);
-      this.prog = new Map(); this.hover = -1;
+      this.prog = new Map(); this.hover = -1; this.history = []; this.pourKey = null;
       this.coloursUsed = new Set(); this.regionsDone = new Set();
     }
   }
@@ -156,9 +158,9 @@ export class Ritual {
       const p = this.phase === 'colour' ? this.bowlHover : -1;
       const fresh = this.supply < 0.98 || p !== this.powder;
       this.bowlHold = fresh ? this.bowlHold + dt : 0;
-      if (fresh && (pinch || click || this.bowlHold >= TUNE.bowlHold)) {
+      if (fresh && (inp.grab || pinch || click || this.bowlHold >= TUNE.bowlHold)) {
         this.supply = 1; this.powder = p; this.bowlHold = 0;
-        this.emit({ type: 'pickup', powder: p, pinch: pinch && !!inp.hand });
+        this.emit({ type: 'pickup', powder: p, pinch: (pinch || inp.grab) && !!inp.hand, grab: !!inp.grab && !!inp.hand });
       }
     } else this.bowlHold = 0;
 
@@ -241,7 +243,7 @@ export class Ritual {
     const g = this.guides[this.line];
     this.pulling = false;
     // flour only falls while your fingers are pinched together
-    const holding = TUNE.pinchToDraw ? !!inp.pinching : true;
+    const holding = TUNE.pinchToDraw ? !!inp.drawing : true;
     this.holding = holding;
     if (!g) return;
     const P = g.pts, N = P.length - 1;
@@ -314,7 +316,8 @@ export class Ritual {
   _free(dt, f, inp) {
     this.pulling = false;
     const inside = f && f[0] > -0.3 && f[1] > -0.3 && f[0] < this.W + 0.3 && f[1] < this.W + 0.3;
-    const holding = TUNE.pinchToDraw ? !!inp.pinching : true;
+    const holding = TUNE.pinchToDraw ? !!inp.drawing : true;
+    this.holding = holding;
     if (!inside || this.supply <= 0 || !holding) {
       if (this.supply <= 0 && inside) this.wantFlour = true;
       this.freeCur = null; return;
@@ -335,17 +338,27 @@ export class Ritual {
   _colour(dt, f, inp) {
     // rub your thumb against your fingertips over a shape to crumble the
     // powder in (a plain pinch sprinkles more slowly; with a mouse, hold the button)
+    // v1.5: hold the powder in bunched fingers over a shape, then FLING them
+    // open: each burst sprinkles about half the shape. Keeping the fingers
+    // bunched trickles a little in. Nothing falls until you've rested on the
+    // shape for a moment, so passing over shapes never colours them.
     this.filling = false;
     const reg = f ? this.layer.regionAt(f[0], f[1]) : -1;
+    this.settleT = reg >= 0 && reg === this.hover ? (this.settleT || 0) + dt : 0;
     this.hover = reg;
+    this.settled = this.settleT >= TUNE.settle;
     if (reg < 0 || this.powder < 0) return;
     const key = reg + ':' + this.powder;
     let prog = this.prog.get(key) || 0;
     if (prog >= 1) return;
     if (this.supply <= 0) { this.wantFlour = true; return; }
-    const rate = inp.rubbing ? 1 : inp.pinching ? TUNE.pinchFill : 0;
-    if (!rate && !inp.click) return;
-    const add = inp.click ? 1 - prog : rate * dt / TUNE.fillTime;
+    if (!this.settled && !inp.click) return;
+    const burst = !!inp.burst;
+    const rate = !inp.hand ? (inp.holdingPowder ? 1 : 0) : inp.holdingPowder ? TUNE.holdFill : 0;
+    if (!rate && !inp.click && !burst) return;
+    if (!this.pourKey || this.pourKey !== key) { this.history.push({ colour: this.layer.snapshot(), prog: new Map(this.prog), supply: this.supply }); this.pourKey = key; }
+    if (burst) { this.bursts = (this.bursts || 0) + 1; this.emit({ type: 'burst', x: f[0], y: f[1] }); }
+    const add = inp.click ? 1 - prog : burst ? TUNE.burstFill : rate * dt / TUNE.fillTime;
     const room = this.supply / TUNE.shapeCost;
     const d = Math.min(add, room);
     prog = Math.min(1, prog + d);
@@ -358,6 +371,17 @@ export class Ritual {
     this.coloursUsed.add(this.powder); this.regionsDone.add(reg);
   }
   finishColour() { if (this.phase === 'colour') this._next(); }
+
+  // undo (wave your open hand to the left, or ↶): the last free stroke, or the last shape coloured
+  undo() {
+    if (this.phase === 'free' && this.freeStrokes.length) { this.freeStrokes.pop(); this.freeCur = null; this.emit({ type: 'undo' }); return true; }
+    if (this.phase === 'colour' && this.history.length) {
+      const h = this.history.pop();
+      this.layer.restore(h.colour); this.prog = h.prog; this.supply = Math.max(this.supply, h.supply); this.pourKey = null;
+      this.emit({ type: 'undo' }); return true;
+    }
+    return false;
+  }
   finishFree() { if (this.phase === 'free') this._next(); }
 
   // ---------- drawing
@@ -561,11 +585,26 @@ export class Ritual {
           ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(pt.x + Math.cos(a) * d, pt.y + Math.sin(a) * d, (k ? 2.6 : 4) * (0.5 + 0.5 * s), 0, TAU); ctx.fill();
         }
       }
-      // fingers together (pinching): a solid lavender ring; open: a dashed one
-      const pinched = this.inp && this.inp.pinching;
-      ctx.globalAlpha = 0.95; ctx.strokeStyle = pinched ? '#b4a8ff' : 'rgba(255,255,255,0.55)'; ctx.lineWidth = pinched ? 3 : 1.5;
-      ctx.setLineDash(pinched ? [] : [3, 4]); ctx.beginPath(); ctx.arc(pt.x, pt.y, pinched ? 9 : 11, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      if (this.phase === 'colour' && this.inp && this.inp.rubbing && s > 0) for (let k = 0; k < 3; k++) sprinkleAt(pt.x + (Math.random() - 0.5) * 14, pt.y + 6, 1);
+      // v1.5 on / off state: a solid marigold ring and a label while the flour
+      // (or colour) is ON, a dashed ring while it's off
+      const I = this.inp || {};
+      const on = (this.phase === 'draw' || this.phase === 'free') ? !!I.drawing
+        : this.phase === 'colour' ? !!I.holdingPowder : this.phase === 'dots' ? !!I.pinching : false;
+      ctx.globalAlpha = 0.95; ctx.strokeStyle = on ? '#f0a830' : 'rgba(255,255,255,0.55)'; ctx.lineWidth = on ? 3 : 1.5;
+      ctx.setLineDash(on ? [] : [3, 4]); ctx.beginPath(); ctx.arc(pt.x, pt.y, on ? 9 : 11, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      if (this.phase === 'colour' && this.hover >= 0 && this.settleT > 0 && !this.settled) {
+        ctx.strokeStyle = '#f0a830'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 26, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, this.settleT / TUNE.settle)); ctx.stroke();
+      }
+      const label = (this.phase === 'draw' && this.started) || this.phase === 'free' ? (s <= 0 ? '' : on ? 'flour on' : 'flour off')
+        : this.phase === 'colour' && this.settled && s > 0 && this.powder >= 0 ? (on ? 'now fling open' : 'bunch your fingers') : '';
+      if (label && I.hand !== undefined) {
+        ctx.font = '700 12px Catamaran, sans-serif'; const w = ctx.measureText(label).width + 16;
+        ctx.globalAlpha = 0.92; ctx.fillStyle = on ? '#f0a830' : '#f6eedd';
+        ctx.beginPath(); ctx.roundRect(pt.x - w / 2, pt.y + 30, w, 20, 10); ctx.fill();
+        ctx.fillStyle = '#2b1a12'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, pt.x, pt.y + 40);
+      }
+      if (this.phase === 'colour' && I.holdingPowder && s > 0) for (let k = 0; k < 2; k++) sprinkleAt(pt.x + (Math.random() - 0.5) * 10, pt.y + 6, 1);
       // how much is left
       ctx.globalAlpha = 0.9; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(pt.x, pt.y, 15, 0, TAU); ctx.stroke();
