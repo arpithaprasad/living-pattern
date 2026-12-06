@@ -72,7 +72,7 @@ function tarpaPlayer(g, r, w) {
 export class Warli {
   constructor(level) {
     this.level = level; this.t = 0; this.events = [];
-    this.supply = 0; this.dipped = false; this.bowl = [0.93, 0.9];
+    this.supply = 0; this.dipped = false; this.bowl = [1.12, 0.5];       // beside the wall, at elbow height: easy to reach
     this.coatCells = new Float32Array(24 * 24); this.coat = 0;
     this.layers = [null, null];             // offscreen plaster coats
     this.strokes = [];                      // finished paste strokes (wall coords)
@@ -111,7 +111,7 @@ export class Warli {
     this.c = c;
     // bowl of rice paste: a fist over it (or, with a mouse, a click or a short hover)
     if (this.needsPaste && c) {
-      const nearBowl = Math.hypot(c[0] - this.bowl[0], c[1] - this.bowl[1]) < 0.09;
+      const nearBowl = Math.hypot(c[0] - this.bowl[0], c[1] - this.bowl[1]) < 0.12;
       this.bowlHover = nearBowl ? (this.bowlHover || 0) + dt : 0;
       if (nearBowl && (inp.grab || (!inp.hand && this.bowlHover > 0.6) || (inp.hand && inp.pose === 'fist' && this.bowlHover > 0.4)) && this.supply < 0.95) {
         this.supply = 1; this.emit({ type: 'dip', grab: !!inp.grab });

@@ -1347,6 +1347,8 @@ function frameBody(now) {
     }
   }
   if (S.calibrating) calibFrame(dt);
+  // resting only applies inside a level: anywhere else, or once a hand is back, clear it
+  if (S.resting && ((hands && hands.present) || !['ritual', 'warli'].includes(G.mode))) { S.resting = false; $('rest').classList.remove('show'); log.add('rest_s', (now - S.restStart) / 1000); }
   else if (S.started && hands && hands.vHold > 1 && !tutorial.active) startCalib();   // ✌ held 1 s = recalibrate
   const pointerFresh = S.pointer && now - S.pointerSeen < (S.pointerSource === 'hand' ? 400 : 3000);
   if (pointerFresh && S.playing && engine.started) S.fingerEverSeen = true;
