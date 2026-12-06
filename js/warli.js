@@ -291,3 +291,52 @@ export function warliThumb(c, level) {
   if (level === 2) drawFigure(g, r, 0.5, 0.52, 0.9, 1, 4);
   if (level === 3) { tarpaPlayer(g, r, 2.5); const sp = spiral(); for (let i = 17; i < sp.length; i += 17) { const [x, y] = sp[i]; drawFigure(g, r, x, y - 0.02, 0.06 + Math.hypot(x - 0.5, y - 0.53) * 0.11, 1, 1.6); } }
 }
+
+// ---------- walkthrough: how Warli is painted (drawn behind the explore card) ----------
+export function drawWalk(g, view, step, t) {
+  const r = wallRect(view); r.x = Math.max(40, Math.min(r.x, view.w * 0.62 - r.s - 40));   // leave room for the card on the right
+  const w = Math.max(2.5, r.s * 0.007);
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  g.fillStyle = '#2a1a12'; g.fillRect(0, 0, view.w, view.h);
+  g.fillStyle = RAW; g.fillRect(r.x, r.y, r.s, r.s);
+  // step 0: the coats go on, left to right
+  const coat = step === 0 ? ease(t / 2.5) : 1, geru = step === 0 ? ease((t - 2.5) / 2.5) : 1;
+  g.fillStyle = EARTH; g.fillRect(r.x, r.y, r.s * coat, r.s);
+  g.fillStyle = GERU; g.fillRect(r.x, r.y, r.s * geru, r.s);
+  if (step === 1) {
+    const cx = r.x + r.s * 0.5, cy = r.y + r.s * 0.58, R = r.s * 0.16;
+    g.fillStyle = '#3a241a'; g.beginPath(); g.ellipse(cx, cy, R, R * 0.55, 0, 0, 7); g.fill();
+    g.fillStyle = PASTE; g.beginPath(); g.ellipse(cx, cy - R * 0.1, R * 0.8, R * 0.38, 0, 0, 7); g.fill();
+    const dip = Math.sin(t * 2) * 0.06;
+    g.strokeStyle = '#c9a36a'; g.lineWidth = 8; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx + R * 0.1, cy - R * (0.2 - dip)); g.lineTo(cx + R * 1.2, cy - R * (1.9 - dip)); g.stroke();
+    g.strokeStyle = PASTE; g.lineWidth = 10; g.beginPath(); g.moveTo(cx + R * 0.1, cy - R * (0.2 - dip)); g.lineTo(cx + R * 0.25, cy - R * (0.42 - dip)); g.stroke();
+  }
+  if (step === 2) {
+    const k = ease(t / 1.2), k2 = ease((t - 1.2) / 1.2), k3 = ease((t - 2.4) / 1.2);
+    const circ = circle(0.22, 0.5, 0.11); stroke(g, r, circ.slice(0, Math.ceil(circ.length * k)), w * 1.4);
+    const tri = poly([[0.5, 0.38], [0.61, 0.6], [0.39, 0.6], [0.5, 0.38]]); stroke(g, r, tri.slice(0, Math.ceil(tri.length * k2)), w * 1.4);
+    const sq = poly([[0.68, 0.39], [0.89, 0.39], [0.89, 0.6], [0.68, 0.6], [0.68, 0.39]]); stroke(g, r, sq.slice(0, Math.ceil(sq.length * k3)), w * 1.4);
+  }
+  if (step === 3) {
+    const parts = figureParts(0.5, 0.5, 0.95, 1), total = parts.length;
+    parts.forEach((p, i) => {
+      const k = ease(t * 1.2 - i * 0.7); if (k <= 0) return;
+      stroke(g, r, p.pts.slice(0, Math.ceil(p.pts.length * k)), w * 1.4);
+      if (p.pts2) stroke(g, r, p.pts2.slice(0, Math.ceil(p.pts2.length * k)), w * 1.4);
+    });
+    if (t * 1.2 > total * 0.7 + 1) drawFigure(g, r, 0.5, 0.5, 0.95, 1, w * 1.4);
+  }
+  if (step === 4) {
+    tarpaPlayer(g, r, w);
+    const sp = spiral(), n = Math.floor(Math.min(1, t / 4) * sp.length / 17);
+    let prev = null;
+    const Hd = (q) => [[q.x - 0.34 * q.s, q.y + 0.02 * q.s], [q.x + 0.34 * q.s, q.y + 0.02 * q.s]];
+    for (let i = 1; i <= n; i++) {
+      const [x, y] = sp[Math.min(sp.length - 1, i * 17)], d = { x, y: y - 0.02, s: 0.06 + Math.hypot(x - 0.5, y - 0.53) * 0.11 };
+      drawFigure(g, r, d.x, d.y, d.s, 1, w * 0.8);
+      if (prev) { let best = null, bd = 9; for (const a of Hd(prev)) for (const b of Hd(d)) { const dd = Math.hypot(a[0] - b[0], a[1] - b[1]); if (dd < bd) { bd = dd; best = [a, b]; } } stroke(g, r, best, w * 0.7); }
+      prev = d;
+    }
+  }
+}

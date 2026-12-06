@@ -19,7 +19,7 @@ import { Tutorial } from './tutorial.js';
 import { Ritual, TUNE } from './ritual.js';
 import { GLYPH } from './glyphs.js';
 import { demoHTML } from './demos.js';
-import { Warli, warliThumb } from './warli.js';
+import { Warli, warliThumb, drawWalk } from './warli.js';
 import { COPY } from './content.js';
 import { TestLog } from './log.js';
 
@@ -74,7 +74,9 @@ const tutorial = new Tutorial($('tutorial'), {
   onPass: (key, how) => log.append('timeline', `warm-up ${key}${how === 'skipped' ? ' skipped' : ' ✓'}`),
   onDone: (sum) => {
     if (sum) { log.set('warmup', sum.skipped ? `left at ${sum.skipped}` : sum.missed.length ? `done, skipped ${sum.missed.join(', ')}` : 'done'); log.set('warmup_s', sum.secs.toFixed(1)); log.set('warmup_times', sum.times); log.save(); }
-    if (q.get('warli')) startWarli(+q.get('warli')); else if (q.get('level')) { G.level = +q.get('level'); startRitual(G.level); } else if (q.get('mode') === 'free') startFree(); else if (!S.discovered) showDiscover(); else showPicker(); },
+    if (sum) store('lp-warmed', '1');
+    if (S.afterWarm) { const f = S.afterWarm; S.afterWarm = null; f(); return; }
+    if (q.get('warli')) startWarli(+q.get('warli')); else if (q.get('level')) { G.level = +q.get('level'); startRitual(G.level); } else if (q.get('mode') === 'free') startFree(); else if (S.artChosen) showPicker(); else showMap(); },
 });
 
 // ---------- layout ----------
@@ -295,7 +297,7 @@ function startLevel(lv) {
   G.level = lv.id;
   hidePicker();
   // Level 1 opens with "see how it's built": dots, each line, the rules, symmetry
-  if (lv.id === 1 && !S.explored) { startExplore(LOTUS, () => startRitual(1)); return; }
+  if (lv.id === 1 && !seen('kolam')) { startExplore(LOTUS, () => startRitual(1)); return; }
   startRitual(lv.id);
 }
 
@@ -309,12 +311,10 @@ function showPicker() {
   S.playing = false; G.mode = 'none'; G.refLoops = null; G.guide = null; W = null;
   hideColourUI(); hideWReveal();
   setArt(S.art);
+  hideMap(); S.artChosen = true;
   const tabs = $('picker-tabs'); tabs.innerHTML = '';
-  for (const a of ['kolam', 'warli']) {
-    const t = document.createElement('button'); t.className = 'tab' + (S.art === a ? ' on' : ''); t.textContent = COPY.arts[a];
-    t.setAttribute('aria-pressed', S.art === a); t.onclick = () => { setArt(a); showPicker(); };
-    tabs.appendChild(t);
-  }
+  const back = document.createElement('button'); back.className = 'link'; back.textContent = COPY.map.back; back.onclick = () => showMap();
+  tabs.appendChild(back);
   const list = $('picker-list'), done = doneSet();
   list.innerHTML = '';
   if (S.art === 'warli') {
@@ -391,6 +391,7 @@ function showDiscover(card = null, onGo = null) {
   $('discover').classList.add('show');
 }
 $('discover-go').onclick = () => { $('discover').classList.remove('show'); discoverGo(); };
+$('discover-back').onclick = () => { $('discover').classList.remove('show'); showMap(); };
 
 // ---------- explore: see how the chosen kolam is built, step by step ----------
 // steps: dots → each line (or group of rotated lines) → the rules → symmetry
@@ -416,7 +417,7 @@ function lineGroups(latt, rotP) {
 }
 
 function startExplore(pattern, then = null) {
-  E.then = then; S.explored = true; log.append('timeline', 'how it’s built');
+  E.then = then; S.explored = true; store('lp-seen-kolam', '1'); G.mode = 'explore'; log.append('timeline', 'how it’s built');
   hidePicker();
   S.playing = false;
   G.mode = 'explore'; G.pattern = pattern; G.phase = 'idle'; G.guide = null; G.refLoops = null;
@@ -455,9 +456,9 @@ function exploreGo(d) {
   if (j >= E.steps.length) { exploreDone(false); return; }
   E.i = Math.max(0, j); E.t0 = performance.now(); renderExplore();
 }
-$('explore-next').onclick = () => exploreGo(1);
-$('explore-back').onclick = () => exploreGo(-1);
-$('explore-skip').onclick = () => exploreDone(true);
+$('explore-next').onclick = () => G.mode === 'walk' ? walkGo(1) : exploreGo(1);
+$('explore-back').onclick = () => G.mode === 'walk' ? walkGo(-1) : exploreGo(-1);
+$('explore-skip').onclick = () => G.mode === 'walk' ? walkDone(true) : exploreDone(true);
 function exploreDone(skipped) {
   $('explore').classList.remove('show');
   log.set('explore', skipped ? `skipped at ${E.i + 1}/${E.steps.length}` : 'watched all');
@@ -1118,6 +1119,7 @@ function syncDrone() {
 // ⌂ — stop everything and go back to the level path
 function goHome(quiet = false) {
   if (!S.started) return;
+  if ($('picker').classList.contains('show') || $('discover').classList.contains('show')) { showMap(); return; }
   if (G.mode === 'ritual' && TH && !S.revealed) { logPhaseEnd(); log.append('timeline', `L${G.level} ⌂ left`); }
   if (!quiet) log.count('home_presses'); log.save();
   G.token = null; G.phase = 'idle';
@@ -1237,7 +1239,7 @@ $('start-btn').onclick = async () => {
   $('start').classList.add('hide');
   S.started = true;
   log.begin();
-  if (CONFIG.tutorial) tutorial.start(); else tutorial.onDone();
+  if (q.get('warli') || q.get('level') || q.get('mode')) tutorial.onDone(); else showMap();
 
   // hand tracking loads in the background while the hum step runs
   if (!S.hasVideo) { tutorial.handsFailed = true; log.set('hand_tracking', 'no camera'); return; }
@@ -1327,6 +1329,116 @@ function warliFinished() {
 }
 function hideWReveal() { $('wreveal').classList.remove('show'); }
 
+// ---------- the map → an art → its story → its walkthrough → warm-up → levels ----------
+function store(k, v) { try { localStorage.setItem(k, v); } catch { /* no storage */ } }
+const seen = (art) => { try { return !!localStorage.getItem('lp-seen-' + art); } catch { return false; } };
+let mapBuilt = false;
+async function buildMap() {
+  if (mapBuilt) return; mapBuilt = true;
+  const M = COPY.map;
+  $('map-kicker').textContent = M.kicker; $('map-title').textContent = M.title; $('map-sub').textContent = M.sub;
+  $('map-hint').textContent = M.hint + ' ' + M.hintMouse; $('map-credit').textContent = M.credit;
+  const box = $('map-svg');
+  try { box.innerHTML = await (await fetch('assets/india.svg')).text(); } catch { box.textContent = ''; return; }
+  const svg = box.querySelector('svg'); const vb = svg.viewBox.baseVal;
+  const place = (st, el) => {
+    const path = svg.querySelector('#st-' + st); if (!path) return;
+    const b = path.getBBox();
+    el.style.left = `${(b.x + b.width / 2) / vb.width * 100}%`; el.style.top = `${(b.y + b.height / 2) / vb.height * 100}%`;
+  };
+  for (const a of M.arts) {
+    svg.querySelector('#st-' + a.state)?.classList.add('art', 'art-' + a.id);
+    const m = document.createElement('button'); m.className = 'map-marker art-' + a.id; m.dataset.art = a.id;
+    m.innerHTML = `<span class="pin" aria-hidden="true"></span><span class="tag"><b>${a.name}</b><em>${a.place}</em><small>${a.line}</small></span>`;
+    m.setAttribute('aria-label', `${a.name}, ${a.place}`);
+    m.onclick = () => chooseArt(a.id);
+    box.appendChild(m); place(a.state, m);
+  }
+  for (const a of M.soon) {
+    svg.querySelector('#st-' + a.state)?.classList.add('soon');
+    const m = document.createElement('div'); m.className = 'map-marker soon';
+    m.innerHTML = `<span class="pin" aria-hidden="true"></span><span class="tag"><b>${a.name}</b><em>${a.place} · ${M.soonLabel}</em></span>`;
+    box.appendChild(m); place(a.state, m);
+  }
+}
+function showMap() {
+  S.playing = false; G.mode = 'map'; W = null; TH = null; colour = null;
+  hidePicker(); hideWReveal(); hideReveal(); hideFact(); hideColourUI();
+  ['discover', 'explore'].forEach((id) => $(id).classList.remove('show'));
+  document.body.dataset.theme = 'kolam';
+  setPrompt('');
+  buildMap().then(() => { $('map').classList.add('show'); });
+  log.append('timeline', 'map');
+}
+function hideMap() { $('map').classList.remove('show'); }
+function chooseArt(art) {
+  hideMap(); setArt(art); log.append('timeline', 'chose ' + art);
+  const k = art === 'warli' ? COPY.warli.discover
+    : { place: COPY.discoverPlace, title: COPY.discoverTitle, body: COPY.discover, note: COPY.discoverNote, sources: COPY.discoverSources, btn: COPY.discoverBtn, img: 'assets/lotus-kolam.jpg' };
+  showDiscover({ ...k, btn: seen(art) ? COPY.map.goSeen : k.btn }, () => afterIntro(art));
+}
+function afterIntro(art) {
+  const next = () => {
+    let warmed = false; try { warmed = !!localStorage.getItem('lp-warmed'); } catch { /* */ }
+    if (!warmed && CONFIG.tutorial) { S.afterWarm = () => showPicker(); tutorial.start(); } else showPicker();
+  };
+  if (seen(art)) { next(); return; }
+  if (art === 'kolam') startExplore(LOTUS, next); else startWalk(next);
+}
+// Warli walkthrough: the explore card, with the wall drawn behind it
+const WK = { i: 0, t0: 0, then: null };
+function startWalk(then) {
+  store('lp-seen-warli', '1'); setArt('warli');
+  G.mode = 'walk'; WK.i = 0; WK.t0 = performance.now(); WK.then = then;
+  renderWalk(); $('explore').classList.add('show'); log.append('timeline', 'warli walkthrough');
+}
+function renderWalk() {
+  const st = COPY.warli.walk[WK.i], n = COPY.warli.walk.length;
+  $('explore-count').textContent = COPY.warli.walkCount(WK.i + 1, n);
+  $('explore-title').textContent = st.title; $('explore-text').textContent = st.text; $('explore-src').textContent = '';
+  $('explore-skip').textContent = COPY.exploreSkip; $('explore-back').textContent = COPY.exploreBack;
+  $('explore-back').disabled = WK.i === 0;
+  $('explore-next').textContent = WK.i === n - 1 ? COPY.map.goSeen : COPY.exploreNext;
+}
+function walkGo(d) {
+  const j = WK.i + d;
+  if (j >= COPY.warli.walk.length) { walkDone(false); return; }
+  WK.i = Math.max(0, j); WK.t0 = performance.now(); renderWalk();
+}
+function walkDone(skipped) {
+  $('explore').classList.remove('show'); log.set('walk', skipped ? `skipped at ${WK.i + 1}` : 'watched all');
+  G.mode = 'none'; const f = WK.then; WK.then = null; if (f) f();
+}
+
+// ---------- point and hold to press: the hand is the mouse ----------
+const DW = { el: null, t: 0, cool: 0 };
+const OVERLAYS = ['map', 'discover', 'explore', 'picker', 'reveal', 'wreveal', 'tutorial', 'calib'];
+function dwellFrame(dt) {
+  const cur = $('handcursor');
+  const hand = S.started && S.pointerSource === 'hand' && hands && hands.present && S.pointer && !S.calibrating;
+  DW.cool = Math.max(0, DW.cool - dt);
+  const overlay = OVERLAYS.some(id => $(id) && $(id).classList.contains('show'));
+  const clear = () => { if (DW.el) DW.el.classList.remove('dwelling'); DW.el = null; DW.t = 0; };
+  if (!hand) { clear(); cur.classList.remove('on'); return; }
+  const inLevel = !overlay;                       // while drawing, only the corner buttons can be pressed
+  cur.classList.toggle('on', overlay);
+  cur.style.transform = `translate(${S.pointer.x}px, ${S.pointer.y}px)`;
+  const sel = inLevel ? '#controls button, button.floating' : 'button, .map-marker[data-art]';
+  let el = null;
+  for (const e of document.elementsFromPoint(S.pointer.x, S.pointer.y)) {
+    const t = e.closest && e.closest(sel);
+    if (t && !t.disabled && !t.hidden && t.offsetParent !== null) { el = t; break; }
+  }
+  const pointing = hands.pose === 'point';
+  if (!el || !pointing || DW.cool > 0) { clear(); cur.style.setProperty('--p', 0); return; }
+  if (el !== DW.el) { clear(); DW.el = el; el.classList.add('dwelling'); }
+  const need = inLevel ? 1.4 : 0.9;
+  DW.t += dt;
+  if (inLevel) cur.classList.add('on');
+  cur.style.setProperty('--p', Math.min(1, DW.t / need));
+  if (DW.t >= need) { const t = DW.el; clear(); DW.cool = 0.9; cur.style.setProperty('--p', 0); log.count('dwell_presses'); t.click(); }
+}
+
 // ---------- frame loop ----------
 let last = performance.now(), fps = 60, fingerAlpha = 0;
 
@@ -1362,6 +1474,9 @@ function frameBody(now) {
   }
   const finger = pointerFresh ? screenToLattice(S.pointer) : null;
 
+  dwellFrame(dt);
+  if (G.mode === 'walk') { drawWalk(ctx, view, WK.i, (now - WK.t0) / 1000); if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm); return; }
+  if (G.mode === 'map') { R.drawBackground(ctx, view, null); if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm); return; }
   if (G.mode === 'warli' && W) { warliFrame(now, dt, pointerFresh); return; }
   if (G.mode === 'colour' && colour) { colourFrame(now, dt, finger, pointerFresh); return; }
   if (G.mode === 'ritual' && TH) { ritualFrame(now, dt, finger, pointerFresh); return; }

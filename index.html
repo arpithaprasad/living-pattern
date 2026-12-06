@@ -71,6 +71,19 @@
     </div>
   </section>
 
+  <section id="map" role="dialog" aria-labelledby="map-title">
+    <div class="map-wrap">
+      <div class="map-text">
+        <span class="kicker" id="map-kicker"></span>
+        <h1 id="map-title"></h1>
+        <p id="map-sub"></p>
+        <p class="map-hint" id="map-hint"></p>
+        <p class="small src" id="map-credit"></p>
+      </div>
+      <div class="map-svg" id="map-svg"></div>
+    </div>
+  </section>
+
   <section id="discover" role="dialog" aria-labelledby="discover-title">
     <div class="card wide discover">
       <img id="discover-img" src="assets/lotus-kolam.jpg" alt="A white rice-flour kolam with lotus motifs on a brown floor">
@@ -80,7 +93,7 @@
         <div id="discover-body"></div>
         <p class="small" id="discover-note"></p>
         <p class="small src" id="discover-sources"></p>
-        <div class="row"><button id="discover-go" class="primary"></button></div>
+        <div class="row"><button id="discover-back" class="link">← All art forms</button><button id="discover-go" class="primary"></button></div>
       </div>
     </div>
   </section>
@@ -155,6 +168,7 @@
   <button id="btn-undo" class="floating undo" hidden title="undo (or wave your open hand to the left, or press Z)">↶ Undo</button>
   <button id="colour-done" class="floating" hidden></button>
 
+  <div id="handcursor" aria-hidden="true"></div>
   <pre id="debug" hidden></pre>
 
   <script type="module" src="js/main.js"></script>

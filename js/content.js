@@ -33,9 +33,49 @@ export const COPY = {
     stick: ['Paint', 'point and trace the shape'],
     tap: ['Tap a dot', 'pinch over a mark, then open'],
   },
+  // ---------- the map: where each art lives ----------
+  map: {
+    kicker: 'Living patterns of India',
+    title: 'Choose an art to learn',
+    sub: 'Each of these is drawn by hand, at home, and passed on by watching someone do it. Pick one to learn it the same way.',
+    hint: 'Point your index finger at a marker and hold it there to choose.',
+    hintMouse: 'Or click a marker.',
+    credit: 'Map: svg-maps/india (CC BY 4.0).',
+    arts: [
+      { id: 'kolam', state: 'tn', name: 'Kolam', place: 'Tamil Nadu', line: 'Rice-flour lines around a grid of dots, at the doorstep each morning.' },
+      { id: 'warli', state: 'mh', name: 'Warli', place: 'Maharashtra', line: 'White rice-paste figures on a red-earth wall.' },
+    ],
+    soon: [
+      { state: 'br', name: 'Madhubani', place: 'Bihar' },
+      { state: 'wb', name: 'Alpana', place: 'West Bengal' },
+      { state: 'rj', name: 'Mandana', place: 'Rajasthan' },
+    ],
+    soonLabel: 'coming later',
+    back: '← All art forms',
+    goSeen: 'See the levels →',
+  },
   // ---------- Warli (Palghar & Thane, Maharashtra) ----------
   arts: { kolam: 'Kolam · Tamil Nadu', warli: 'Warli · Maharashtra' },
   warli: {
+    discover: {
+      place: 'Palghar and Thane, Maharashtra', title: 'Warli', img: 'assets/warli-tarpa.jpg',
+      body: [
+        'The Warli are an Adivasi community of the hills and coast north of Mumbai. For weddings and harvests, they paint the walls of their homes.',
+        'The wall is first coated with earth and cow dung, then red ochre (geru). The white is rice ground into a paste, painted with a bamboo stick chewed at the end until it is soft like a brush.',
+        'Everything is built from three shapes: a circle, a triangle and a square. From them come people, animals, trees and the tarpa dance.',
+      ],
+      note: 'Painting in the air is this project’s addition. Real Warli is painted on the wall itself.',
+      sources: 'Sources: Vikaspedia, “Warli painting: the traditional tribal art of Maharashtra”; Incredible India (Govt. of India); Wikipedia, “Warli painting”. Picture: drawn in this app.',
+      btn: 'See how Warli is painted →',
+    },
+    walk: [
+      { title: 'First, the wall', text: 'The mud wall is smoothed with earth, coated with cow dung, then washed with red ochre called geru. This gives Warli its red-brown ground.' },
+      { title: 'The paint and the brush', text: 'Rice is soaked and ground into a white paste, with gum so it sticks. The brush is a bamboo stick, chewed or crushed at the end.' },
+      { title: 'Three shapes', text: 'A circle for the sun and the moon. A triangle for the hills and pointed trees. A square for a sacred enclosure or a piece of land.' },
+      { title: 'A person', text: 'A circle for the head, and two triangles meeting at the waist. Stick arms and legs bring the figure to life, often mid-dance.' },
+      { title: 'The tarpa dance', text: 'Men and women join hands and circle the tarpa player, a horn made from a dried gourd and bamboo. Painted, the circle becomes a spiral of figures.' },
+    ],
+    walkCount: (i, n) => `How Warli is painted · ${i} / ${n}`,
     pickerTitle: 'Paint a Warli wall',
     pickerSub: 'Warli families of Maharashtra paint their mud walls for weddings and harvests: white rice paste on red earth, drawn with a bamboo stick.',
     levels: [
