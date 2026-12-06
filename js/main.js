@@ -19,6 +19,7 @@ import { Tutorial } from './tutorial.js';
 import { Ritual, TUNE } from './ritual.js';
 import { GLYPH } from './glyphs.js';
 import { demoHTML } from './demos.js';
+import { Warli, warliThumb } from './warli.js';
 import { COPY } from './content.js';
 import { TestLog } from './log.js';
 
@@ -29,7 +30,7 @@ const q = new URLSearchParams(location.search);
 const CONFIG = {
   n: 5,
   symmetric: q.get('sym') !== 'none',
-  tutorial: q.get('tutorial') !== '0' && !q.get('level'),   // the gesture warm-up (skip with ?tutorial=0)
+  tutorial: q.get('tutorial') !== '0' && !q.get('level') && !q.get('warli'),   // the gesture warm-up (skip with ?tutorial=0)
   voice: q.get('voice') === '1' || q.get('mode') === 'free',  // the mic is only needed for the old voice modes
   calib: q.get('calib') === '1',   // force the comfort calibration even if one is saved
   freeSpeed: 2.4,      // segments / second while humming (free mode)
@@ -73,7 +74,7 @@ const tutorial = new Tutorial($('tutorial'), {
   onPass: (key, how) => log.append('timeline', `warm-up ${key}${how === 'skipped' ? ' skipped' : ' ✓'}`),
   onDone: (sum) => {
     if (sum) { log.set('warmup', sum.skipped ? `left at ${sum.skipped}` : sum.missed.length ? `done, skipped ${sum.missed.join(', ')}` : 'done'); log.set('warmup_s', sum.secs.toFixed(1)); log.set('warmup_times', sum.times); log.save(); }
-    if (q.get('level')) { G.level = +q.get('level'); startRitual(G.level); } else if (q.get('mode') === 'free') startFree(); else if (!S.discovered) showDiscover(); else showPicker(); },
+    if (q.get('warli')) startWarli(+q.get('warli')); else if (q.get('level')) { G.level = +q.get('level'); startRitual(G.level); } else if (q.get('mode') === 'free') startFree(); else if (!S.discovered) showDiscover(); else showPicker(); },
 });
 
 // ---------- layout ----------
@@ -298,11 +299,41 @@ function startLevel(lv) {
   startRitual(lv.id);
 }
 
+let W = null;                                   // the Warli wall, when painting one
+S.art = (() => { try { return localStorage.getItem('lp-art') || 'kolam'; } catch { return 'kolam'; } })();
+function setArt(art) {
+  S.art = art; try { localStorage.setItem('lp-art', art); } catch { /* no storage */ }
+  document.body.dataset.theme = art;
+}
 function showPicker() {
-  S.playing = false; G.mode = 'none'; G.refLoops = null; G.guide = null;
-  hideColourUI();
+  S.playing = false; G.mode = 'none'; G.refLoops = null; G.guide = null; W = null;
+  hideColourUI(); hideWReveal();
+  setArt(S.art);
+  const tabs = $('picker-tabs'); tabs.innerHTML = '';
+  for (const a of ['kolam', 'warli']) {
+    const t = document.createElement('button'); t.className = 'tab' + (S.art === a ? ' on' : ''); t.textContent = COPY.arts[a];
+    t.setAttribute('aria-pressed', S.art === a); t.onclick = () => { setArt(a); showPicker(); };
+    tabs.appendChild(t);
+  }
   const list = $('picker-list'), done = doneSet();
   list.innerHTML = '';
+  if (S.art === 'warli') {
+    $('picker-title').textContent = COPY.warli.pickerTitle; $('picker-sub').textContent = COPY.warli.pickerSub; $('picker-free').hidden = true;
+    list.classList.add('three');
+    const wd = wDoneSet();
+    COPY.warli.levels.forEach((lv) => {
+      const b = document.createElement('button'); b.className = 'pick level' + (wd.has(lv.id) ? ' done' : '');
+      const thumb = document.createElement('div'); thumb.className = 'thumb';
+      const c = document.createElement('canvas'); c.width = 220; c.height = 275; warliThumb(c, lv.id); thumb.appendChild(c); b.appendChild(thumb);
+      const label = document.createElement('span');
+      label.innerHTML = `<em>Level ${lv.id}</em><b>${lv.title}</b><small>${lv.line}</small>${wd.has(lv.id) ? '<i>✓ painted</i>' : ''}`;
+      b.appendChild(label); b.onclick = () => startWarli(lv.id); list.appendChild(b);
+    });
+    $('picker').classList.add('show');
+    return;
+  }
+  $('picker-title').textContent = COPY.pickerTitle; $('picker-sub').textContent = COPY.pickerSub; $('picker-free').hidden = false;
+  list.classList.remove('three');
   COPY.levels.forEach((lv) => {
     const b = document.createElement('button');
     b.className = 'pick level' + (done.has(lv.id) ? ' done' : '');
@@ -506,8 +537,10 @@ const facts = { left: [], until: 0, lastAt: 0 };
 function showFact(force = false) {
   const now = performance.now();
   if (!force && (now < facts.until + 4000 || now - facts.lastAt < 20000)) return;   // not too often
-  if (!facts.left.length) facts.left = COPY.facts.map((_, i) => i).sort(() => Math.random() - 0.5);
-  $('fact-text').textContent = COPY.facts[facts.left.pop()];
+  const list = G.mode === 'warli' ? COPY.warli.facts : COPY.facts;
+  if (facts.list !== list) { facts.list = list; facts.left = []; }
+  if (!facts.left.length) facts.left = list.map((_, i) => i).sort(() => Math.random() - 0.5);
+  $('fact-text').textContent = list[facts.left.pop()];
   log.count('facts_shown');
   $('fact').classList.add('show');
   facts.lastAt = now; facts.until = now + 11000;
@@ -1049,7 +1082,7 @@ const pointerAt = (e) => {
   S.pointer = { x: e.clientX, y: e.clientY }; S.pointerSource = 'mouse'; S.pointerSeen = performance.now();
 };
 window.addEventListener('pointermove', (e) => { if (e.target === canvas || tutorial.active) pointerAt(e); });
-canvas.addEventListener('pointerdown', (e) => { pointerAt(e); if (G.mode === 'colour') S.clickFill = true; if (TH) S.ritualClick = true; S.mouseDown = true; });
+canvas.addEventListener('pointerdown', (e) => { pointerAt(e); if (G.mode === 'colour') S.clickFill = true; if (TH || G.mode === 'warli') S.ritualClick = true; S.mouseDown = true; });
 canvas.addEventListener('pointerup', () => { S.mouseDown = false; });
 // the warm-up sits over the canvas: presses on it (not on its buttons) still count
 $('tutorial').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { pointerAt(e); S.mouseDown = true; } });
@@ -1057,6 +1090,7 @@ window.addEventListener('pointerup', () => { if (S.mouseDown && tutorial.active)
 canvas.addEventListener('pointerleave', () => { S.mouseDown = false; });
 window.addEventListener('keydown', (e) => {
   if ((e.key === 'z' || e.key === 'Z') && TH && G.mode === 'ritual') { TH.undo(); return; }
+  if ((e.key === 'z' || e.key === 'Z') && W && G.mode === 'warli') { W.undo(); return; }
   if (!S.started) return;
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1110,7 +1144,7 @@ function coach(key, force) {
   coachTimer = setTimeout(() => el.classList.remove('show'), 5000);
 }
 window.__coach = coach;
-$('btn-undo').onclick = () => { if (TH) TH.undo(); };
+$('btn-undo').onclick = () => { if (G.mode === 'warli' && W) W.undo(); else if (TH) TH.undo(); };
 $('calib-skip').onclick = () => finishCalib(true);
 $('calib-reset').onclick = () => { CALIB = { ...CALIB_DEFAULT }; try { localStorage.removeItem('lp-calib'); } catch {} ; log.set('calib', 'default'); finishCalib(true); };
 $('btn-calib').onclick = () => { if (hands) startCalib(); else say(COPY.calib.noHands, 3000); };
@@ -1175,7 +1209,7 @@ $('start-privacy').textContent = COPY.privacy;
 $('picker-title').textContent = COPY.pickerTitle;
 $('picker-sub').textContent = COPY.pickerSub;
 $('picker-free').textContent = COPY.pickerFree;
-if (q.get('debug') === '1') { $('debug').hidden = false; window.__lp = { get engine() { return engine; }, G, get view() { return view; }, finish: () => finish(), get colour() { return colour; }, get TH() { return TH; }, tutorial }; }
+if (q.get('debug') === '1') { $('debug').hidden = false; window.__lp = { get engine() { return engine; }, G, get view() { return view; }, finish: () => finish(), get colour() { return colour; }, get TH() { return TH; }, get W() { return W; }, tutorial }; }
 
 $('start-btn').onclick = async () => {
   $('start-btn').disabled = true;
@@ -1211,7 +1245,7 @@ $('start-btn').onclick = async () => {
     const { Hands } = await import('./hands.js');
     const h = new Hands();
     await h.init();
-    h.onSwipe = (dir) => { log.count('swipes'); if (tutorial.active) return tutorial.swiped(); if (G.mode === 'ritual' && TH && dir < 0 && (TH.phase === 'free' || TH.phase === 'colour')) return TH.undo(); return G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
+    h.onSwipe = (dir) => { log.count('swipes'); if (tutorial.active) return tutorial.swiped(); if (G.mode === 'ritual' && TH && dir < 0 && (TH.phase === 'free' || TH.phase === 'colour')) return TH.undo(); if (G.mode === 'warli') { if (W && dir < 0) W.undo(); return; } return G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
     hands = h;
     log.set('hand_tracking', 'ok');
     tutorial.handsReady = true;
@@ -1223,6 +1257,75 @@ $('start-btn').onclick = async () => {
     say('hand tracking didn’t load — use your mouse or finger on the screen instead', 6000);
   }
 };
+
+// ---------- Warli ----------
+const wDoneSet = () => { try { return new Set(JSON.parse(localStorage.getItem('lp-wdone') || '[]')); } catch { return new Set(); } };
+function wMarkDone(id) { const d = wDoneSet(); d.add(id); try { localStorage.setItem('lp-wdone', JSON.stringify([...d])); } catch { /* no storage */ } }
+function startWarli(id) {
+  hidePicker(); hideFact(); hideWReveal(); setArt('warli');
+  W = new Warli(id); G.mode = 'warli'; G.level = id; S.playing = true; G.wLast = { grab: hands ? hands.grabCount : 0 };
+  log.set('pattern', (log.s.pattern ? log.s.pattern + ', ' : '') + 'W' + id);
+  const first = { 1: 'sweep', 2: 'grab', 3: 'grab' }[id];
+  if (S.pointerSource === 'hand') setTimeout(() => coach(first === 'sweep' ? 'plaster' : 'dip'), 500);
+  say(id === 1 ? COPY.warli.prompts.earth : COPY.warli.prompts.dip, 6000);
+  setTimeout(() => showFact(true), 4000);
+}
+function warliFrame(now, dt, pointerFresh) {
+  const hand = S.pointerSource === 'hand' && !!(hands && hands.present);
+  if (restFrame(now, dt)) pointerFresh = false;
+  const pose = hand ? hands.pose : null;
+  const pinching = hand ? pose === 'pinch' : !!S.mouseDown;
+  const grab = hand && hands.grabCount !== G.wLast.grab; if (hand) G.wLast.grab = hands.grabCount;
+  const inp = { hand, pose, mouseDown: !!S.mouseDown, grab: grab || (!hand && !!S.ritualClick),
+    pinchEnd: !pinching && G.wasPinching, click: !hand && !!S.ritualClick };
+  G.wasPinching = pinching; S.ritualClick = false;
+  const pt = pointerFresh ? S.pointer : null;
+  const evs = W.update(dt, pt, view, inp);
+  const P = COPY.warli.prompts;
+  for (const e of evs) {
+    if (e.type === 'coat') { if (melody) melody.play([[0, 0.5], [4, 0.5], [7, 1]]); showFact(true); }
+    if (e.type === 'phase') {
+      if (e.phase === 'geru') say(P.geru, 5000);
+      if (e.phase === 'dots') { say(P.dots, 6000); if (S.pointerSource === 'hand') coach('tap'); }
+      if (e.phase === 'done') warliFinished();
+    }
+    if (e.type === 'dip') { log.count('grabs'); if (!G.wDipped) { G.wDipped = true; say(W.level === 3 ? P.spiral : P.paint, 5000); if (S.pointerSource === 'hand') setTimeout(() => coach('stick'), 1200); } }
+    if (e.type === 'empty') say(P.empty, 4000);
+    if (e.type === 'lineStart') { const t = COPY.warli.parts[e.key]; if (t) say(t, 5000); }
+    if (e.type === 'lineDone' && melody) melody.play([[0, 0.4], [7, 0.6]]);
+    if (e.type === 'dancer' && melody) melody.play([[e.n % 4 * 2, 0.25]]);
+    if (e.type === 'dot') { log.count('dots'); if (melody) melody.play([[4, 0.3]]); }
+    if (e.type === 'undo') say(COPY.undone, 1500);
+  }
+  if (W.t > 8 && Math.random() < dt / 30 && W.phase !== 'done') showFact();
+  $('btn-undo').hidden = W.phase !== 'paint';
+  W.draw(ctx, view, now);
+  if (pt) W.drawCursor(ctx, view, pt);
+  if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm);
+  // what to do now
+  let txt = '';
+  if (S.transient && now < S.transient.until) txt = S.transient.text;
+  else if (W.phase === 'earth' || W.phase === 'geru') txt = `${P[W.phase]} · ${Math.round(W.progress / 0.86 * 100)}%`;
+  else if (W.needsPaste && W.supply <= 0) txt = W.dippedOnce ? P.empty : P.dip;
+  else if (W.needsPaste) txt = W.farFrom ? P.off : (W.phase === 'spiral' ? P.spiral : P.paint);
+  else if (W.phase === 'dots') txt = `${P.dots} · ${W.marks.filter(m => m.on).length} / ${W.marks.length}`;
+  if (W.supply > 0) W.dippedOnce = true;
+  setPrompt(txt);
+}
+function warliFinished() {
+  S.transient = null; wMarkDone(W.level); hideFact(); $('btn-undo').hidden = true;
+  if (melody) melody.play([[0, 0.5], [2, 0.5], [4, 0.5], [7, 1]]);
+  const rv = COPY.warli.reveal[W.level];
+  setTimeout(() => {
+    $('wreveal-title').textContent = rv.title; $('wreveal-body').textContent = rv.body;
+    $('wreveal-src').textContent = COPY.warli.sources;
+    const nx = $('wreveal-next'); nx.hidden = W.level >= 3; nx.textContent = COPY.warli.next;
+    nx.onclick = () => startWarli(W.level + 1);
+    $('wreveal-home').textContent = COPY.warli.home; $('wreveal-home').onclick = () => goHome();
+    $('wreveal').classList.add('show'); setPrompt('');
+  }, 1400);
+}
+function hideWReveal() { $('wreveal').classList.remove('show'); }
 
 // ---------- frame loop ----------
 let last = performance.now(), fps = 60, fingerAlpha = 0;
@@ -1257,6 +1360,7 @@ function frameBody(now) {
   }
   const finger = pointerFresh ? screenToLattice(S.pointer) : null;
 
+  if (G.mode === 'warli' && W) { warliFrame(now, dt, pointerFresh); return; }
   if (G.mode === 'colour' && colour) { colourFrame(now, dt, finger, pointerFresh); return; }
   if (G.mode === 'ritual' && TH) { ritualFrame(now, dt, finger, pointerFresh); return; }
   if (S.playing && G.mode === 'motif' && G.phase === 'response') motifStep(now, dt);

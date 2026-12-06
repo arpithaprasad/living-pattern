@@ -67,15 +67,15 @@ h2 { font-size: 48px; line-height: 1; }
 #controls button.off { opacity: .45; text-decoration: line-through; }
 
 /* ---------- overlays + cards ---------- */
-#start, #reveal, #tutorial, #picker, #discover, #logpanel {
+#start, #reveal, #wreveal, #tutorial, #picker, #discover, #logpanel {
   position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-6);
 }
 #start { background: var(--theme-ground); transition: opacity .5s; z-index: 12; }
 #start::before, #start::after { content: ''; position: absolute; left: 0; right: 0; height: 48px; background: var(--tile) repeat-x left center / 48px 48px; }
 #start::before { top: 0; } #start::after { bottom: 0; }
 #start.hide { opacity: 0; pointer-events: none; }
-#reveal, #tutorial, #picker, #discover { opacity: 0; pointer-events: none; transition: opacity .4s; background: rgba(26, 14, 10, .55); }
-#reveal.show, #tutorial.show, #picker.show, #discover.show { opacity: 1; pointer-events: auto; }
+#reveal, #wreveal, #tutorial, #picker, #discover { opacity: 0; pointer-events: none; transition: opacity .4s; background: rgba(26, 14, 10, .55); }
+#reveal.show, #wreveal.show, #tutorial.show, #picker.show, #discover.show { opacity: 1; pointer-events: auto; }
 
 .card {
   max-width: 460px; width: 100%; background: var(--paper); color: var(--ink); border: var(--border-ink);
@@ -318,3 +318,14 @@ button.floating.undo { right: auto; left: 18px; background: var(--paper); }
 #coach b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--theme-title-on-panel); line-height: 1.1; }
 #coach span { font-size: 15px; line-height: 21px; }
 .lp-gesture .gd { width: 100px; } @media (max-width: 1000px) { #tut-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------- v1.5 Warli ---------- */
+body[data-theme="warli"] {
+  --theme-ground: #8a3a22; --theme-ground-alt: #6e4a30; --theme-medium: #f1e9d6;
+  --theme-panel: #4a2a1c; --theme-panel-alt: #6b5a2e; --theme-accent: #e8c27a; --theme-title-on-panel: #f1e9d6;
+}
+#picker-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--radius-pill); background: var(--paper-deep); margin: var(--space-2) 0 var(--space-4); }
+#picker-tabs .tab { border: 0; background: transparent; padding: 8px 18px; border-radius: var(--radius-pill); font: 600 15px/20px var(--font-body, inherit); color: var(--ink-muted); cursor: pointer; box-shadow: none; }
+#picker-tabs .tab.on { background: var(--theme-panel); color: var(--paper); }
+#picker-list.three { grid-template-columns: repeat(3, minmax(0, 260px)); justify-content: center; }
+#wreveal .card { max-width: 520px; }

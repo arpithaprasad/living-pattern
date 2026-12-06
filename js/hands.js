@@ -71,7 +71,7 @@ export class Hands {
     this._lastVideoTime = video.currentTime;
     const res = this.lm.detectForVideo(video, now);
     const h = res.landmarks && res.landmarks[0];
-    if (!h) { this.present = false; this.pinching = false; this.rub = 0; this.rubbing = false; this._trail = []; this.pose = 'none'; this._raw = 'none'; this.vHold = 0; return; }
+    if (!h) { this.cursor = null; this.present = false; this.pinching = false; this.rub = 0; this.rubbing = false; this._trail = []; this.pose = 'none'; this._raw = 'none'; this.vHold = 0; return; }
     this.lastSeen = now;
     this.present = true;
 
@@ -88,9 +88,20 @@ export class Hands {
       ? { x: P[5].x + (P[5].x - P[0].x) * 0.8, y: P[5].y + (P[5].y - P[0].y) * 0.8 }
       : { x: P[8].x, y: P[8].y };
     this.rawCursor = target;
-    this.cursor = this.cursor
-      ? { x: this.cursor.x + (target.x - this.cursor.x) * 0.45, y: this.cursor.y + (target.y - this.cursor.y) * 0.45 }
-      : target;
+    // One Euro filter: strong smoothing when the hand is nearly still (kills
+    // tremor and tracker noise, which calibration would otherwise magnify),
+    // light smoothing when it moves fast (so drawing doesn't lag)
+    const dtc = Math.min(0.1, Math.max(0.008, (now - (this._ct || now - 16)) / 1000)); this._ct = now;
+    if (!this.cursor) { this.cursor = { ...target }; this._dx = 0; this._dy = 0; }
+    else {
+      const a = (fc) => 1 / (1 + 1 / (2 * Math.PI * fc * dtc));
+      const ad = a(1.0);
+      this._dx += ((target.x - this.cursor.x) / dtc - this._dx) * ad;
+      this._dy += ((target.y - this.cursor.y) / dtc - this._dy) * ad;
+      const speed = Math.hypot(this._dx, this._dy);
+      const k = a(Hands.SMOOTH.min + Hands.SMOOTH.beta * speed);
+      this.cursor = { x: this.cursor.x + (target.x - this.cursor.x) * k, y: this.cursor.y + (target.y - this.cursor.y) * k };
+    }
 
     // pinching drags the index tip toward the thumb, so report where the
     // finger was pointing just *before* the pinch started
@@ -129,7 +140,7 @@ export class Hands {
     // pose, debounced: the same raw shape for 3 video frames in a row
     const raw = this._classify(P, size, pinchD);
     this._rawN = raw === this._raw ? this._rawN + 1 : 1; this._raw = raw;
-    if (raw !== this.pose && this._rawN >= 3 && raw !== 'other') {
+    if (raw !== this.pose && this._rawN >= Hands.SMOOTH.poseFrames && raw !== 'other') {
       const prev = this.pose, prevSince = this.poseSince;
       this.pose = raw; this.poseSince = now;
       if (raw === 'fist') this.grabCount++;
@@ -152,3 +163,5 @@ export class Hands {
     }
   }
 }
+// tuning: ?smooth=2 = steadier, ?smooth=0.5 = snappier
+{ const f = +(new URLSearchParams(location.search).get('smooth') || 1); Hands.SMOOTH = { min: 0.9 / f, beta: 3 / f, poseFrames: 4 }; }
