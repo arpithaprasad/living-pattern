@@ -26,6 +26,8 @@ import { TestLog } from './log.js';
 
 const log = new TestLog();
 import * as R from './render.js';
+// ?fresh: forget everything saved (progress, tutorials, warm-up, comfort zone) and start as a first-time visitor
+if (new URLSearchParams(location.search).has('fresh')) { try { Object.keys(localStorage).filter(k => k.startsWith('lp-')).forEach(k => localStorage.removeItem(k)); } catch {} history.replaceState(null, '', location.pathname); }
 
 const q = new URLSearchParams(location.search);
 const CONFIG = {
