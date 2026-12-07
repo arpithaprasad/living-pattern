@@ -309,6 +309,7 @@ function setArt(art) {
   document.body.dataset.theme = art;
 }
 function showPicker() {
+  $('guide').classList.remove('show');
   S.playing = false; G.mode = 'none'; G.refLoops = null; G.guide = null; W = null;
   hideColourUI(); hideWReveal();
   setArt(S.art);
@@ -535,8 +536,10 @@ function showFact(force = false) {
   const list = S.art === 'warli' ? COPY.warli.facts : COPY.facts;
   if (facts.list !== list) { facts.list = list; facts.left = []; }
   if (!facts.left.length) facts.left = list.map((_, i) => i).sort(() => Math.random() - 0.5);
-  $('fact-text').textContent = list[facts.left.pop()];
+  const fact = list[facts.left.pop()];
   log.count('facts_shown');
+  if (G.mode === 'craft') { const el = $('guide-fact'); el.textContent = fact; el.parentNode.classList.remove('flash'); void el.offsetWidth; el.parentNode.classList.add('flash'); facts.lastAt = now; facts.until = now + 15000; return; }
+  $('fact-text').textContent = fact;
   $('fact').classList.add('show');
   facts.lastAt = now; facts.until = now + 11000;
   clearTimeout(facts.timer); facts.timer = setTimeout(() => $('fact').classList.remove('show'), 11000);
@@ -1142,6 +1145,7 @@ $('btn-reset').onclick = () => { if (S.started) { hideReveal(); if (engine.start
 const coached = new Set();
 let coachTimer = 0;
 function coach(key, force) {
+  if (G.mode === 'craft') return;   // the side panel already shows the gesture
   if (!force && coached.has(key)) return; coached.add(key);
   const c = COPY.coach[key]; const el = $('coach'); if (!c || !el) return;
   el.innerHTML = `${demoHTML(key)}<div><b>${c[0]}</b><span>${c[1]}</span></div>`;
@@ -1279,7 +1283,8 @@ function wMarkDone(id) { const d = wDoneSet(); d.add(id); try { localStorage.set
 function startCraft(art, lv) {
   hidePicker(); hideFact(); hideWReveal(); hideMap(); setArt(art);
   W = new Craft({ art, design: lv.design, prep: lv.prep, coats: lv.coats, dots: lv.dots, colour: lv.colour, level: lv.id });
-  W.lv = lv; G.mode = 'craft'; G.level = lv.id; S.playing = true; S.artChosen = true;
+  W.lv = lv; G.mode = 'craft'; $('guide').classList.add('show'); GU.demo = undefined; GU.title = GU.sub = GU.prog = '';
+  { const list = art === 'warli' ? COPY.warli.facts : COPY.facts; $('guide-fact').textContent = list[(Math.random() * list.length) | 0]; } G.level = lv.id; S.playing = true; S.artChosen = true;
   G.wLast = { grab: hands ? hands.grabCount : 0, burst: hands ? hands.burstCount : 0 }; G.wTook = false;
   log.set('pattern', (log.s.pattern ? log.s.pattern + ', ' : '') + art[0].toUpperCase() + lv.id);
   log.append('timeline', `${art} L${lv.id} start`);
@@ -1317,7 +1322,7 @@ function craftFrame(now, dt, pointerFresh) {
   for (const e of evs) {
     if (e.type === 'coat' || e.type === 'prepped') {
       if (melody) melody.play([[0, 0.4], [4, 0.4], [7, 0.8]]);
-      if (e.type === 'prepped') { say(COPY.craft.take[W.art], 4000); if (S.pointerSource === 'hand') setTimeout(() => coach(W.art === 'warli' ? 'dip' : 'grab'), 600); }
+
     }
     if (e.type === 'phase') {
       log.append('timeline', `${W.art} L${W.level} ${e.phase}`);
@@ -1326,7 +1331,7 @@ function craftFrame(now, dt, pointerFresh) {
       if (e.phase === 'done') craftFinished();
     }
     if (e.type === 'pickup') { log.count('pickups'); if (e.grab) log.count('grabs'); G.wTook = true; if (melody) melody.play([[2, 0.25]]); }
-    if (e.type === 'empty') { log.count('flour_empty'); say(COPY.craft.empty[W.art], 3000); }
+    if (e.type === 'empty') log.count('flour_empty');
     if (e.type === 'dot') { log.count('dots'); if (melody) melody.play([[4, 0.2]]); }
     if (e.type === 'tap') { if (melody) melody.play([[4, 0.25]]); }
     if (e.type === 'lineDone' && melody) melody.play([[0, 0.3], [7, 0.5]]);
@@ -1340,9 +1345,26 @@ function craftFrame(now, dt, pointerFresh) {
   W.draw(ctx, view, now);
   if (pt) W.drawCursor(ctx, view, pt);
   if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm);
-  setPrompt(S.transient && now < S.transient.until ? S.transient.text : craftPrompt());
+  setPrompt('');
+  updateGuide(now);
+}
+const GU = { demo: undefined, title: '', sub: '', prog: '' };
+function updateGuide(now) {
+  const g = W.guide(!!W.lv.sym);
+  const warn = g.warn || (S.transient && now < S.transient.until ? S.transient.text : null);
+  if (g.demo !== GU.demo) { GU.demo = g.demo; $('guide-demo').innerHTML = g.demo ? demoHTML(g.demo) : ''; $('guide-demo').classList.toggle('empty', !g.demo); }
+  if (g.title !== GU.title) { GU.title = g.title; $('guide-title').textContent = g.title; $('guide').classList.remove('pop'); void $('guide').offsetWidth; $('guide').classList.add('pop'); }
+  const sub = warn || g.sub || '';
+  if (sub !== GU.sub) { GU.sub = sub; $('guide-sub').textContent = sub; }
+  $('guide-sub').classList.toggle('warn', !!warn);
+  let prog = '';
+  if (g.steps) { const [i, n] = g.steps; prog = n <= 16 ? Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('') + `<b>${Math.min(i + 1, n)} / ${n}</b>` : `<span class="bar"><span style="width:${i / n * 100}%"></span></span><b>${i} / ${n}</b>`; }
+  else if (g.count) { const [i, n] = g.count; prog = `<span class="bar"><span style="width:${i / n * 100}%"></span></span><b>${i} / ${n}</b>`; }
+  else if (g.prog != null) prog = `<span class="bar"><span style="width:${Math.round(g.prog * 100)}%"></span></span><b>${Math.round(g.prog * 100)}%</b>`;
+  if (prog !== GU.prog) { GU.prog = prog; $('guide-prog').innerHTML = prog; }
 }
 function craftFinished() {
+  $('guide').classList.remove('show');
   S.transient = null; hideFact(); $('btn-undo').hidden = true; $('colour-done').hidden = true; if (sand) sand.set(0);
   const lv = W.lv, art = W.art;
   if (art === 'warli') wMarkDone(lv.id); else markDone(lv.id);
@@ -1396,6 +1418,7 @@ async function buildMap() {
   }
 }
 function showMap() {
+  $('guide').classList.remove('show');
   S.playing = false; G.mode = 'map'; W = null; TH = null; colour = null;
   hidePicker(); hideWReveal(); hideReveal(); hideFact(); hideColourUI();
   ['discover', 'explore'].forEach((id) => $(id).classList.remove('show'));

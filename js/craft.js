@@ -8,7 +8,13 @@
 // Phases: prep (sweep | plaster) → dots → trace → details → colour → done.
 // Gestures (same everywhere): open palm prepares the ground, fist takes from the
 // bowl, pinch-then-open drops a dot or a dab, point draws, bunch-then-fling sprinkles.
-import { wallRect } from './warli.js';
+// the board: leaves room for the guide panel on the left and the bowls on the right
+export function boardRect(view) {
+  const left = Math.min(330, view.w * 0.26), right = Math.min(150, view.w * 0.11);
+  const s = Math.min(view.h * 0.84, view.w - left - right - 40);
+  return { x: left + (view.w - left - right - s) / 2, y: (view.h - s) / 2, s };
+}
+const wallRect = boardRect;
 
 const W2S = (r, x, y) => [r.x + x * r.s, r.y + y * r.s];
 const ART = {
@@ -130,7 +136,7 @@ export class Craft {
   update(dt, pt, view, inp) {
     this.events = []; this.t += dt; this.drawing = false;
     if (this._finishSoon) { this._finishSoon = false; this._next(); return this.events; }
-    const r = wallRect(view);
+    const r = wallRect(view); this.r = r;
     const c = pt ? [(pt.x - r.x) / r.s, (pt.y - r.y) / r.s] : null; this.c = c;
     // the bowl: fist over it (mouse: click it, or rest on it)
     if (c && (this.needsMaterial || this.phase === 'colour')) {
@@ -262,6 +268,23 @@ export class Craft {
       this.mouseT = 0;
       reg.col = this.held.c; this.history.push({ reg }); this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
     }
+  }
+  // what the side panel shows: gesture animation, one instruction, a detail line, and progress
+  guide(sym) {
+    const k = this.art === 'kolam', P = this.phase, T = this.task;
+    if (P === 'sweep') return { demo: 'sweep', title: 'Sweep the leaves away', sub: 'Open your hand flat and wave it across', prog: this.progress };
+    if (P === 'plaster') return { demo: 'plaster', title: this.coats > 1 && this.coat > 0 ? 'Now the red ochre' : 'Plaster the wall', sub: 'Open hand, slow circles', prog: this.progress };
+    if (this.needsMaterial && this.supply <= 0) return { demo: k ? 'grab' : 'dip', title: k ? 'Take some rice flour' : 'Dip the stick in paste', sub: 'Make a fist over the bowl, or just hold your hand there', prog: this.phase === 'dots' ? this.progress : this.ti / this.tasks.length };
+    if (P === 'dots') return { demo: 'dot', title: 'Lay the dots', sub: 'Pinch over a mark, then open your fingers', count: [this.dots.filter(d => d.on).length, this.dots.length] };
+    if (P === 'trace' && T) {
+      if (T.kind === 'tap') return { demo: 'tap', title: 'Paint the shape', sub: 'Pinch over the outlined shape, then open', steps: [this.ti, this.tasks.length], warn: null };
+      return { demo: k ? 'draw' : 'stick', title: 'Follow the dotted line', sub: this.farFrom ? null : sym ? 'Point and trace it: symmetry draws the rest' : 'Point and trace it, every line by hand', warn: this.farFrom ? 'Bring your finger back to the end of your line' : null, steps: [this.ti, this.tasks.length] };
+    }
+    if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
+    if (P === 'colour') return this.held
+      ? { demo: 'burst', title: 'Sprinkle the colour', sub: 'Bunch your fingertips over a shape, then fling them open', count: [this.regions.filter(r => r.col).length, this.regions.length] }
+      : { demo: 'grab', title: 'Take a colour', sub: 'Make a fist over a colour bowl, or hold your hand there', count: [this.regions.filter(r => r.col).length, this.regions.length] };
+    return { demo: null, title: '', sub: '' };
   }
   finishColour() { if (this.phase === 'colour') this._finishSoon = true; }   // handled in update, so the event isn't lost
 
