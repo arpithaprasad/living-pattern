@@ -79,8 +79,16 @@ export class Craft {
     this.dots = spec.dots ? this.D.dots.map(d => ({ ...d, on: false })) : [];
     this.regions = spec.colour ? (this.D.regions || []).map(rg => ({ ...rg, col: null })) : [];
     this.fills = []; this.held = null; this.settle = 0; this.history = [];
-    this.leaves = []; let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 90; i++) this.leaves.push({ x: 0.05 + rnd() * 0.9, y: 0.05 + rnd() * 0.9, a: rnd() * 6.28, c: rnd() });
+    // the doorstep's leaves and dust (the sweep from the first versions: they fly with your hand)
+    const LEAF = ['#8a6a2f', '#a07a35', '#6f7a3a', '#b58a3c', '#7d5a2a', '#94803f'], rand = (a, b) => a + Math.random() * (b - a);
+    this.debris = [];
+    const item = (kind) => { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * 0.42;
+      return { kind, x: 0.5 + Math.cos(a) * d, y: 0.5 + Math.sin(a) * d, vx: 0, vy: 0, rot: rand(0, 6.283), spin: 0, alpha: 1,
+        size: kind === 'leaf' ? rand(0.022, 0.04) : rand(0.0015, 0.004),
+        col: kind === 'leaf' ? LEAF[(Math.random() * LEAF.length) | 0] : `rgba(${rand(110, 160) | 0},${rand(90, 125) | 0},${rand(60, 90) | 0},${rand(0.5, 0.9).toFixed(2)})` }; };
+    for (let i = 0; i < 16; i++) this.debris.push(item('leaf'));
+    for (let i = 0; i < 220; i++) this.debris.push(item('dust'));
+    this.debrisTotal = this.debris.length; this.vel = [0, 0];
     this.phases = [spec.prep, spec.dots && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
     this.art_ = artImg(spec.design); this.mask = null; this.layer = null;
@@ -110,7 +118,8 @@ export class Craft {
     if (c && (this.needsMaterial || this.phase === 'colour')) {
       let hit = null; for (const b of this.bowls()) if (near(c, [b.x, b.y]) < 0.1) hit = b;
       this.bowlHover = hit && hit === this._lastBowl ? (this.bowlHover || 0) + dt : 0; this._lastBowl = hit;
-      const take = hit && (inp.grab || inp.click || (!inp.hand && this.bowlHover > 0.6) || (inp.hand && inp.pose === 'fist' && this.bowlHover > 0.35));
+      const take = hit && (inp.grab || inp.click || (!inp.hand && this.bowlHover > 0.6) || (inp.hand && (inp.pose === 'fist' || inp.pose === 'bunch') && this.bowlHover > 0.25) || (inp.hand && this.bowlHover > 0.8));
+      this.bowlFill = hit ? Math.min(1, this.bowlHover / 0.8) : 0;
       if (take && this.phase === 'colour') { if (!this.held || this.held.i !== hit.i) { this.held = hit.col; this.held.i = hit.i; this.emit({ type: 'pickup', colour: hit.col.name, grab: !!inp.grab }); } }
       else if (take && this.supply < 0.95) { this.supply = 1; this.emit({ type: 'pickup', grab: !!inp.grab }); }
     }
@@ -123,7 +132,39 @@ export class Craft {
     return this.events;
   }
 
+  _sweep(dt, c, inp) {
+    // hand velocity (board units / s)
+    if (c && this.last) { const vx = (c[0] - this.last[0]) / dt, vy = (c[1] - this.last[1]) / dt; this.vel = [this.vel[0] * 0.6 + vx * 0.4, this.vel[1] * 0.6 + vy * 0.4]; }
+    this.last = c;
+    const speed = Math.hypot(this.vel[0], this.vel[1]);
+    const broom = !inp.hand ? 0.085 : inp.pose === 'open' ? 0.11 : 0.035;   // a flat hand is a wide broom; a finger only nudges
+    let touched = 0;
+    for (const d of this.debris) {
+      if (d.gone) continue;
+      if (c && speed > 0.08) {
+        const dx = d.x - c[0], dy = d.y - c[1], dist = Math.hypot(dx, dy), reach = broom + (d.kind === 'leaf' ? d.size * 0.5 : 0);
+        if (dist < reach) {
+          const k = (1 - dist / reach) * (d.kind === 'leaf' ? 0.55 : 0.8);
+          d.vx += (this.vel[0] * 1.1 - d.vx) * k + (dx / (dist + 1e-3)) * 0.04 * k;
+          d.vy += (this.vel[1] * 1.1 - d.vy) * k + (dy / (dist + 1e-3)) * 0.04 * k;
+          d.spin += (this.vel[0] * dy - this.vel[1] * dx) * 1.2 * k; touched++;
+        }
+      }
+      d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.spin * dt;
+      const fr = Math.exp(-(d.kind === 'leaf' ? 3.2 : 4.5) * dt); d.vx *= fr; d.vy *= fr; d.spin *= Math.exp(-3 * dt);
+      if (Math.hypot(d.x - 0.5, d.y - 0.5) > 0.6 || d.x < -0.02 || d.y < -0.02 || d.x > 1.02 || d.y > 1.02) { d.alpha -= dt * 2.5; if (d.alpha <= 0) d.gone = true; }
+    }
+    this.prepping = touched > 0;
+    const left = this.debris.filter(d => !d.gone);
+    this._covered = (1 - left.length / this.debrisTotal) * 0.8;
+    if (left.every(d => d.kind !== 'leaf') && left.length < this.debrisTotal * 0.12) {
+      for (const d of left) { d.alpha -= dt * 1.5; if (d.alpha <= 0) d.gone = true; }
+      this.cleanAt ??= this.t;
+      if (this.t - this.cleanAt > 0.8) { this.debris = []; this.emit({ type: 'prepped' }); this._next(); }
+    }
+  }
   _prep(dt, c, inp) {
+    if (this.phase === 'sweep') return this._sweep(dt, c, inp);
     const on = inp.hand ? inp.pose === 'open' : true;   // with a mouse, just move across
     this.prepping = false;
     if (c && on && this.last) {
@@ -234,15 +275,14 @@ export class Craft {
         g.restore();
       }
     }
-    if (this.phase === 'sweep') { // leaves and dust still to sweep
-      const N = 20;
-      for (const l of this.leaves) {
-        const i = Math.min(N - 1, Math.floor(l.x * N)), j = Math.min(N - 1, Math.floor(l.y * N));
-        if (this.cells[j * N + i] > 0.6) continue;
-        const [a, b] = W2S(r, l.x, l.y);
-        g.save(); g.translate(a, b); g.rotate(l.a); g.fillStyle = l.c > 0.6 ? '#b58a3c' : l.c > 0.3 ? '#6f7a3a' : '#8a6a3a';
-        g.beginPath(); g.ellipse(0, 0, 9, 4, 0, 0, 7); g.fill(); g.restore();
-      }
+    if (this.phase === 'sweep') for (const d of this.debris) {   // leaves and dust, as in the first sweep
+      if (d.gone) continue;
+      const [x, y] = W2S(r, d.x, d.y); g.save(); g.globalAlpha = Math.max(0, d.alpha);
+      if (d.kind === 'dust') { g.fillStyle = d.col; g.beginPath(); g.arc(x, y, Math.max(1, d.size * r.s), 0, 7); g.fill(); g.restore(); continue; }
+      const sz = d.size * r.s; g.translate(x, y); g.rotate(d.rot); g.fillStyle = d.col;
+      g.beginPath(); g.moveTo(-sz, 0); g.quadraticCurveTo(-sz * 0.2, -sz * 0.55, sz, 0); g.quadraticCurveTo(-sz * 0.2, sz * 0.55, -sz, 0); g.fill();
+      g.strokeStyle = 'rgba(40,28,14,0.55)'; g.lineWidth = Math.max(1, sz * 0.06); g.beginPath(); g.moveTo(-sz * 1.15, 0); g.lineTo(sz * 0.9, 0); g.stroke();
+      g.restore();
     }
     const w = Math.max(3, D.w * r.s * (this.art === 'kolam' ? 0.85 : 1.1));
     // dotted guides for everything still to draw (the look from the first versions)
@@ -348,6 +388,7 @@ export class Craft {
       g.beginPath(); g.arc(pt.x, pt.y, 12, 0, 7); g.stroke();
       g.setLineDash([]); g.strokeStyle = A.line; g.lineWidth = 4;
       g.beginPath(); g.arc(pt.x, pt.y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.supply); g.stroke();
+      if (this.bowlFill > 0 && this.supply < 0.95) { g.strokeStyle = '#f3eee3'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.bowlFill); g.stroke(); }
       if (this.dwell > 0) { g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, this.dwell / 1.2)); g.stroke(); }
     }
     g.restore();

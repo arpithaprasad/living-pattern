@@ -7,8 +7,7 @@ from scipy import ndimage
 from skimage.morphology import skeletonize, disk, opening as binary_opening
 from skimage.measure import find_contours, label, regionprops
 D='/tmp/claude-tool-results/6bdf5e06-2ce1-5041-b17c-3393708ae16e/mcp-Figma-blob-'
-SRC={'kambi':D+'1796660505548-fxbtcf-f357b5a2.png','sikku':D+'1796660503841-89hkgt-4cd34881.png',
-     'floral':D+'1796660506801-44ttby-e72b8866.png','circle':D+'1796660508138-1wydi6-1b3bb4d9.png','panel':D+'1796660510215-5erjji-d2cdd87e.png'}
+SRC={k:'/tmp/des/sym/%s.png'%k for k in ['kambi','sikku','floral','circle','panel']}
 
 def rot(a):
     c,s=math.cos(a),math.sin(a); return np.array([[c,-s],[s,c]])
