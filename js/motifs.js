@@ -3,7 +3,7 @@
 // one motif per phrase, with mirror pens copying each stroke round the centre.
 //
 // MOTIF_KOLAM is rebuilt from a photo of a doorstep kolam (assets/
-// motif-kolam.jpg): a diamond of motifs — a centre flower, four 8-point stars,
+// a motif kolam recorded in Tamil Nadu): a diamond of motifs — a centre flower, four 8-point stars,
 // four eye shapes, eight lotus-like flowers with square centres and eight small
 // circle tiles. Placement follows the photo; the curves are a close hand-built
 // approximation (exact tracing in Figma can replace them later).

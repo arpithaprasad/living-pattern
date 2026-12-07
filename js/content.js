@@ -155,8 +155,8 @@ export const COPY = {
   levels: [
     { id: 1, title: 'At the threshold', line: 'Sweep, lay the dots, draw a quarter: symmetry draws the rest.', tile: 'assets/tiles/kolam-kambi.jpg', tileName: 'Kambi kolam' },
     { id: 2, title: 'On your own', line: 'The same kolam, every line drawn by your hand.', tile: 'assets/tiles/kolam-sikku.jpg', tileName: 'Sikku kolam' },
-    { id: 3, title: 'Festival colours', line: 'Bunch your fingers over a shape, then fling them open.', img: 'assets/colour-kolam.jpg', tile: 'assets/tiles/kolam-festival.jpg', tileName: 'Festival kolam' },
-    { id: 4, title: 'Beyond dots', line: 'Flowers and stars, drawn motif by motif.', img: 'assets/motif-kolam.jpg', tile: 'assets/tiles/kolam-floral.jpg', tileName: 'Floral kolam' },
+    { id: 3, title: 'Festival colours', line: 'Bunch your fingers over a shape, then fling them open.', tile: 'assets/tiles/kolam-festival.jpg', tileName: 'Festival kolam' },
+    { id: 4, title: 'Beyond dots', line: 'Flowers and stars, drawn motif by motif.', tile: 'assets/tiles/kolam-floral.jpg', tileName: 'Floral kolam' },
     { id: 5, title: 'Your own', line: 'Free drawing on 25 dots, mirrored four ways.', tile: 'assets/tiles/kolam-dots.jpg', tileName: 'Your own kolam' },
   ],
 
