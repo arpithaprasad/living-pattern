@@ -21,6 +21,22 @@ const WALL = img('assets/tiles/warli-wall.jpg'), WALL_PLAIN = img('assets/tiles/
 const ARTS = {};
 const artImg = (design) => { const k = design === 'kambi_full' ? 'kambi' : design; return ARTS[k] ||= img(`assets/art/${k}.png`); };
 const GLOW = '#a99fe3', DASH = '#cfc6ff';
+// which stroke owns each pixel of the artwork (tools/index_map.py): R = task, G = how far along it, B = a second task at crossings, A = is a line
+const IDX = {};
+function indexMap(design) {
+  if (IDX[design]) return IDX[design];
+  const e = { ready: false, n: 512 }; IDX[design] = e;
+  const im = img(`assets/index/${design}.png`);
+  im.onload = () => {
+    const c = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }); const x = c.getContext('2d');
+    x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, im.width, im.height).data;
+    e.n = im.width; e.t = new Uint8Array(e.n * e.n); e.f = new Uint8Array(e.n * e.n); e.on = new Uint8Array(e.n * e.n);
+    e.t2 = new Uint8Array(e.n * e.n);
+    for (let i = 0; i < e.n * e.n; i++) { e.t[i] = d[i * 4]; e.f[i] = d[i * 4 + 1]; e.t2[i] = d[i * 4 + 2]; e.on[i] = d[i * 4 + 3] > 127 ? 1 : 0; }
+    e.ready = true;
+  };
+  return e;
+}
 export const COLOURS = [
   { name: 'kumkum red', c: '#c22f66' }, { name: 'turmeric', c: '#f2c94c' },
   { name: 'marigold', c: '#f0a830' }, { name: 'leaf green', c: '#5e9e4f' },
@@ -91,7 +107,7 @@ export class Craft {
     this.debrisTotal = this.debris.length; this.vel = [0, 0];
     this.phases = [spec.prep, spec.dots && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
-    this.art_ = artImg(spec.design); this.mask = null; this.layer = null;
+    this.art_ = artImg(spec.design); this.idx = indexMap(spec.design); this.mask = null; this.layer = null; this.maskKey = '';
   }
   emit(e) { this.events.push(e); }
   _next() { this.phase = this.phases[this.phases.indexOf(this.phase) + 1]; this.t = 0; this.emit({ type: 'phase', phase: this.phase }); }
@@ -301,7 +317,7 @@ export class Craft {
       const all = [[d.x, d.y], ...d.copies];
       for (const [x, y] of all) {
         const [a, b] = W2S(r, x, y);
-        if (d.on) { if (!(this.art_ && this.art_.complete && this.art_.naturalWidth)) { g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); } }
+        if (d.on) { g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, (D.dotR || 0.01) * r.s), 0, 7); g.fill(); }
         else if (this.phase === 'dots' && x === d.x && y === d.y) { g.save(); g.strokeStyle = A.line; g.globalAlpha = d === this.target ? 0.95 : 0.45; g.setLineDash([3, 4]); g.lineWidth = 2; g.beginPath(); g.arc(a, b, 11, 0, 7); g.stroke(); g.restore(); }
       }
     }
@@ -310,20 +326,28 @@ export class Craft {
     const ready = this.art_ && this.art_.complete && this.art_.naturalWidth;
     const S = Math.round(r.s);
     if (ready) {
-      if (!this.mask || this.mask.width !== S) { this.mask = Object.assign(document.createElement('canvas'), { width: S, height: S }); this.layer = Object.assign(document.createElement('canvas'), { width: S, height: S }); }
-      const m = this.mask.getContext('2d'), R0 = { x: 0, y: 0, s: S }, LW = Math.max(7, D.w * S * 1.9);
-      m.clearRect(0, 0, S, S); m.strokeStyle = '#fff'; m.fillStyle = '#fff'; m.lineCap = 'round'; m.lineJoin = 'round'; m.lineWidth = LW;
-      for (const T of this.tasks) {
-        if (T.kind === 'tap') { if (T.done) for (const p of [T.poly, ...T.copies]) { pathOf(m, R0, p); m.closePath(); m.fill(); m.lineWidth = Math.max(6, D.w * S * 1.5); m.stroke(); m.lineWidth = LW; } continue; }
-        if (T.k < 2) continue;
-        const f = T.k / T.pts.length;
-        pathOf(m, R0, T.pts.slice(0, T.k)); m.stroke();
-        for (const cp of T.copies) { pathOf(m, R0, cp.slice(0, Math.max(2, Math.round(cp.length * f)))); m.stroke(); }
+      if (!this.layer || this.layer.width !== S) this.layer = Object.assign(document.createElement('canvas'), { width: S, height: S });
+      if (!this.mask) this.mask = document.createElement('canvas');
+      const X = this.idx;
+      if (X.ready) {
+        // rebuild the reveal mask only when progress changes
+        const cur = this.task, f = cur && cur.kind === 'line' ? cur.k / cur.pts.length : 0;
+        const key = this.ti + ':' + Math.round(f * 254) + ':' + this.tasks.filter(t => t.done).length;
+        if (key !== this.maskKey) {
+          this.maskKey = key;
+          if (!this.maskImg) { this.mask.width = this.mask.height = X.n; this.maskImg = this.mask.getContext('2d').createImageData(X.n, X.n); }
+          const px = this.maskImg.data, ti = this.ti, fg = f * 254, done = this.tasks.map(t => t.kind === 'tap' ? t.done : false);
+          for (let i = 0, n = X.n * X.n; i < n; i++) {
+            let a = 0;
+            if (X.on[i]) { const t = X.t[i], t2 = X.t2[i]; if (t !== 255) a = (t < ti || done[t] || (t === ti && f > 0 && X.f[i] <= fg) || (t2 !== 255 && (t2 < ti || done[t2]))) ? 255 : 0; }
+            px[i * 4 + 3] = a;
+          }
+          this.mask.getContext('2d').putImageData(this.maskImg, 0, 0);
+        }
       }
-      for (const d of this.dots) if (d.on) for (const [x, y] of [[d.x, d.y], ...d.copies]) { m.beginPath(); m.arc(x * S, y * S, Math.max(6, D.w * S * 1.8), 0, 7); m.fill(); }
       const l = this.layer.getContext('2d');
       l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, S, S); l.drawImage(this.art_, 0, 0, S, S);
-      l.globalCompositeOperation = 'destination-in'; l.drawImage(this.mask, 0, 0);
+      l.globalCompositeOperation = 'destination-in'; if (this.idx.ready) l.drawImage(this.mask, 0, 0, S, S); else l.clearRect(0, 0, S, S);
       l.globalCompositeOperation = 'source-over';
       g.drawImage(this.layer, r.x, r.y, r.s, r.s);
     } else {
