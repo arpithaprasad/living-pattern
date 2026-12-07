@@ -1333,7 +1333,8 @@ function craftFrame(now, dt, pointerFresh) {
     if (e.type === 'burst') { log.count('bursts'); if (melody) melody.play([[5, 0.3]]); }
     if (e.type === 'undo') { log.count('undos'); say(COPY.undone, 1500); }
   }
-  if (sand) sand.set(W.phase === 'trace' && W.holding && W.supply > 0 && pointerFresh ? 0.06 : W.prepping ? 0.03 : 0);
+  G.sandHold = W.drawing ? 0.18 : Math.max(0, (G.sandHold || 0) - dt);   // flour sound only while a line is growing
+  if (sand) sand.set(G.sandHold > 0 ? 0.06 : 0);
   if (W.t > 10 && Math.random() < dt / 30 && W.phase !== 'done') showFact();
   $('btn-undo').hidden = !((W.phase === 'trace' && (W.ti > 0 || (W.task && W.task.k > 0))) || W.phase === 'colour');
   W.draw(ctx, view, now);
@@ -1667,7 +1668,9 @@ function frameBody(now) {
 
 // keep the loop alive even if one frame throws, so a test session never freezes
 function frame(now) {
+  if (sand) sand.touched = false;
   try { frameBody(now); } catch (err) { console.error(err); }
+  if (sand && !sand.touched) sand.set(0);   // any screen that didn't ask for the flour sound gets silence
   requestAnimationFrame(frame);
 }
 

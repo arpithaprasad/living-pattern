@@ -17,6 +17,10 @@ const ART = {
 };
 const img = (src) => typeof Image !== 'undefined' ? Object.assign(new Image(), { src }) : null;
 const WALL = img('assets/tiles/warli-wall.jpg'), WALL_PLAIN = img('assets/tiles/warli-wall-plain.jpg');   // the panel brings its own border
+// the original vector linework; your tracing reveals it, so the result is the real design
+const ARTS = {};
+const artImg = (design) => { const k = design === 'kambi_full' ? 'kambi' : design; return ARTS[k] ||= img(`assets/art/${k}.png`); };
+const GLOW = '#a99fe3', DASH = '#cfc6ff';
 export const COLOURS = [
   { name: 'kumkum red', c: '#c22f66' }, { name: 'turmeric', c: '#f2c94c' },
   { name: 'marigold', c: '#f0a830' }, { name: 'leaf green', c: '#5e9e4f' },
@@ -79,6 +83,7 @@ export class Craft {
     for (let i = 0; i < 90; i++) this.leaves.push({ x: 0.05 + rnd() * 0.9, y: 0.05 + rnd() * 0.9, a: rnd() * 6.28, c: rnd() });
     this.phases = [spec.prep, spec.dots && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
+    this.art_ = artImg(spec.design); this.mask = null; this.layer = null;
   }
   emit(e) { this.events.push(e); }
   _next() { this.phase = this.phases[this.phases.indexOf(this.phase) + 1]; this.t = 0; this.emit({ type: 'phase', phase: this.phase }); }
@@ -97,7 +102,7 @@ export class Craft {
   }
 
   update(dt, pt, view, inp) {
-    this.events = []; this.t += dt;
+    this.events = []; this.t += dt; this.drawing = false;
     if (this._finishSoon) { this._finishSoon = false; this._next(); return this.events; }
     const r = wallRect(view);
     const c = pt ? [(pt.x - r.x) / r.s, (pt.y - r.y) / r.s] : null; this.c = c;
@@ -181,7 +186,7 @@ export class Craft {
     if (T.k === 0) this.emit({ type: 'lineStart', i: this.ti, of: this.tasks.length });
     const was = T.k; T.k = Math.max(T.k, best + 1);
     this.supply = Math.max(0, this.supply - (T.k - was) * 0.0075);
-    this.drawing = true;
+    this.drawing = T.k > was;
     if (T.k >= T.pts.length - 1) { T.k = T.pts.length; this.emit({ type: 'lineDone', i: this.ti, of: this.tasks.length }); this._advance(); }
   }
   _advance() { this.history.push(this.ti); this.ti++; if (this.ti >= this.tasks.length) this._next(); }
@@ -240,13 +245,13 @@ export class Craft {
       }
     }
     const w = Math.max(3, D.w * r.s * (this.art === 'kolam' ? 0.85 : 1.1));
-    // the whole design, faint: what you're making
-    if (this.phase !== 'sweep' && this.phase !== 'plaster' && this.phase !== 'done' && this.phase !== 'colour') {
-      g.save(); g.globalAlpha = 0.1;
-      for (const s of D.strokes) { line(g, r, s.pts, A.line, w, 1, false); for (const cp of s.copies) line(g, r, cp, A.line, w, 1, false); }
-      for (const p of D.details) line(g, r, p, A.line, w * 0.8, 1, false);
-      for (const t of (D.taps || [])) { fillPoly(g, r, t.poly, A.line); for (const cp of t.copies) fillPoly(g, r, cp, A.line); }
-      for (const f of (D.fills || [])) fillPoly(g, r, f, A.line);
+    // dotted guides for everything still to draw (the look from the first versions)
+    const guiding = this.phase === 'dots' || this.phase === 'trace';
+    if (guiding) {
+      g.save(); g.strokeStyle = DASH; g.lineWidth = 2; g.lineCap = 'round'; g.setLineDash([2, 7]); g.globalAlpha = 0.38;
+      this.tasks.forEach((T, i) => { if (T.kind !== 'line' || i < this.ti) return; for (const p of [T.pts, ...T.copies]) { pathOf(g, r, p); g.stroke(); } });
+      for (const p of D.details) { pathOf(g, r, p); g.stroke(); }
+      for (const T of this.tasks) if (T.kind === 'tap' && !T.done) for (const p of [T.poly, ...T.copies]) { pathOf(g, r, p); g.closePath(); g.stroke(); }
       g.restore();
     }
     // colour sits under the lines
@@ -256,35 +261,58 @@ export class Craft {
       const all = [[d.x, d.y], ...d.copies];
       for (const [x, y] of all) {
         const [a, b] = W2S(r, x, y);
-        if (d.on) { g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
+        if (d.on) { if (!(this.art_ && this.art_.complete && this.art_.naturalWidth)) { g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); } }
         else if (this.phase === 'dots' && x === d.x && y === d.y) { g.save(); g.strokeStyle = A.line; g.globalAlpha = d === this.target ? 0.95 : 0.45; g.setLineDash([3, 4]); g.lineWidth = 2; g.beginPath(); g.arc(a, b, 11, 0, 7); g.stroke(); g.restore(); }
       }
     }
-    if (this.phase === 'done' || this.phase === 'colour' || this.phase === 'details') for (const [x, y] of (D.alldots || [])) { if (this.dots.length) break; const [a, b] = W2S(r, x, y); g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
-    // what you've made: dabs and lines, with their symmetry copies growing in step
-    for (let i = 0; i < this.tasks.length; i++) {
-      const T = this.tasks[i];
-      if (T.kind === 'tap') { if (T.done) { fillPoly(g, r, T.poly, A.line); for (const cp of T.copies) fillPoly(g, r, cp, A.line, 0.92); } continue; }
-      if (T.k < 2) continue;
-      const f = T.k / T.pts.length;
-      line(g, r, T.pts.slice(0, T.k), A.line, w);
-      for (const cp of T.copies) line(g, r, cp.slice(0, Math.max(2, Math.round(cp.length * f))), A.line, w, 0.92);
+    if (!(this.art_ && this.art_.naturalWidth) && (this.phase === 'done' || this.phase === 'colour' || this.phase === 'details')) for (const [x, y] of (D.alldots || [])) { if (this.dots.length) break; const [a, b] = W2S(r, x, y); g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
+    // what you've made: your strokes reveal the real artwork underneath (clean joins, true shapes)
+    const ready = this.art_ && this.art_.complete && this.art_.naturalWidth;
+    const S = Math.round(r.s);
+    if (ready) {
+      if (!this.mask || this.mask.width !== S) { this.mask = Object.assign(document.createElement('canvas'), { width: S, height: S }); this.layer = Object.assign(document.createElement('canvas'), { width: S, height: S }); }
+      const m = this.mask.getContext('2d'), R0 = { x: 0, y: 0, s: S }, LW = Math.max(7, D.w * S * 1.9);
+      m.clearRect(0, 0, S, S); m.strokeStyle = '#fff'; m.fillStyle = '#fff'; m.lineCap = 'round'; m.lineJoin = 'round'; m.lineWidth = LW;
+      for (const T of this.tasks) {
+        if (T.kind === 'tap') { if (T.done) for (const p of [T.poly, ...T.copies]) { pathOf(m, R0, p); m.closePath(); m.fill(); m.lineWidth = Math.max(6, D.w * S * 1.5); m.stroke(); m.lineWidth = LW; } continue; }
+        if (T.k < 2) continue;
+        const f = T.k / T.pts.length;
+        pathOf(m, R0, T.pts.slice(0, T.k)); m.stroke();
+        for (const cp of T.copies) { pathOf(m, R0, cp.slice(0, Math.max(2, Math.round(cp.length * f)))); m.stroke(); }
+      }
+      for (const d of this.dots) if (d.on) for (const [x, y] of [[d.x, d.y], ...d.copies]) { m.beginPath(); m.arc(x * S, y * S, Math.max(6, D.w * S * 1.8), 0, 7); m.fill(); }
+      const l = this.layer.getContext('2d');
+      l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, S, S); l.drawImage(this.art_, 0, 0, S, S);
+      l.globalCompositeOperation = 'destination-in'; l.drawImage(this.mask, 0, 0);
+      l.globalCompositeOperation = 'source-over';
+      g.drawImage(this.layer, r.x, r.y, r.s, r.s);
+    } else {
+      for (const T of this.tasks) {
+        if (T.kind === 'tap') { if (T.done) { fillPoly(g, r, T.poly, A.line); for (const cp of T.copies) fillPoly(g, r, cp, A.line, 0.92); } continue; }
+        if (T.k < 2) continue;
+        const f = T.k / T.pts.length;
+        line(g, r, T.pts.slice(0, T.k), A.line, w);
+        for (const cp of T.copies) line(g, r, cp.slice(0, Math.max(2, Math.round(cp.length * f))), A.line, w, 0.92);
+      }
     }
-    // details draw themselves at the end
+    // the small details fill in at the end: the whole artwork settles in
     if (this.phase === 'details' || this.phase === 'colour' || this.phase === 'done') {
-      const k = this.phase === 'details' ? Math.min(1, this.detailT / 1.6) : 1;
-      for (const p of D.details) line(g, r, p.slice(0, Math.max(2, Math.ceil(p.length * k))), A.line, w * 0.9);
-      g.save(); g.globalAlpha = k; for (const f of (D.fills || [])) fillPoly(g, r, f, A.line); g.restore();
+      const k = this.phase === 'details' ? Math.min(1, this.detailT / 1.4) : 1;
+      if (ready) { g.save(); g.globalAlpha = k; g.drawImage(this.art_, r.x, r.y, r.s, r.s); g.restore(); }
+      else { for (const p of D.details) line(g, r, p, A.line, w * 0.9); for (const f of (D.fills || [])) fillPoly(g, r, f, A.line); }
     }
     // the current task: a dotted guide and where to start
     if (this.phase === 'trace' && this.task) {
       const T = this.task;
       if (T.kind === 'line') {
-        g.save(); g.setLineDash([6, 8]); g.lineWidth = 3; g.strokeStyle = '#f0a830'; g.globalAlpha = 0.85; pathOf(g, r, T.pts.slice(Math.max(0, T.k - 1))); g.stroke(); g.restore();
+        const rest = T.pts.slice(Math.max(0, T.k - 1));
+        g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+        g.globalAlpha = 0.22 + 0.08 * Math.sin(now / 300); g.strokeStyle = GLOW; g.lineWidth = Math.max(14, w * 3); pathOf(g, r, rest); g.stroke();
+        g.globalAlpha = 0.9; g.strokeStyle = DASH; g.lineWidth = 3; g.setLineDash([7, 7]); pathOf(g, r, rest); g.stroke(); g.restore();
         const [a, b] = W2S(r, ...T.pts[Math.min(T.k, T.pts.length - 1)]);
-        g.save(); g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); g.beginPath(); g.arc(a, b, 14, 0, 7); g.stroke(); g.restore();
+        g.save(); g.strokeStyle = DASH; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); g.beginPath(); g.arc(a, b, 14, 0, 7); g.stroke(); g.restore();
       } else {
-        g.save(); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = '#f0a830'; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); pathOf(g, r, T.poly); g.closePath(); g.stroke(); g.restore();
+        g.save(); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = DASH; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); pathOf(g, r, T.poly); g.closePath(); g.stroke(); g.restore();
       }
     }
     if (this.phase === 'colour') for (const rg of this.regions) if (!rg.col) { g.save(); g.setLineDash([3, 5]); g.strokeStyle = '#f0a830'; g.globalAlpha = rg === this.target ? 0.9 : 0.3; g.lineWidth = 2; pathOf(g, r, rg.poly); g.closePath(); g.stroke(); g.restore(); }

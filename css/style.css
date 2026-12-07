@@ -410,3 +410,7 @@ button.dwelling { outline: 3px solid var(--marigold); outline-offset: 3px; }
 #picker-list.steps .lbl b { letter-spacing: 0; }
 #picker .card.wide { text-align: left; }
 #picker .card.wide > #picker-title { font-size: 52px; line-height: 1.05; margin: 0 0 var(--space-3); }
+/* v1.9.1: resting is a quiet note, not a wall */
+#rest { background: rgba(26, 14, 10, .18); place-items: end center; padding-bottom: 120px; }
+#rest .rest-pill { font-size: 16px; padding: var(--space-2) var(--space-4); box-shadow: 3px 4px 0 var(--ink); }
+#rest .rest-pill b { font-size: 20px; }

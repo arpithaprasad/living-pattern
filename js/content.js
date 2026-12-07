@@ -131,7 +131,7 @@ export const COPY = {
     take: { kolam: 'Make a fist over the bowl to take some rice flour', warli: 'Make a fist over the bowl to dip the stick in rice paste' },
     empty: { kolam: 'Out of flour: make a fist over the bowl', warli: 'The stick is dry: make a fist over the bowl' },
     dots: (n, m) => `Pinch over a mark, then open your fingers, to drop a dot · ${n} / ${m}`,
-    line: (i, n, sym) => `Point and follow the orange line${sym ? ': symmetry draws the rest' : ''} · ${i} / ${n}`,
+    line: (i, n, sym) => `Point and follow the dotted line${sym ? ': symmetry draws the rest' : ''} · ${i} / ${n}`,
     tap: (i, n) => `Pinch over the outlined shape, then open, to paint it · ${i} / ${n}`,
     off: 'Bring your finger back to the end of your line',
     details: 'The small details fill in…',

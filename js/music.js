@@ -88,6 +88,7 @@ export class Sand {
     this.level = 0;
   }
   set(level) {
+    this.touched = true;
     if (this.muted) level = 0;
     if (Math.abs(level - this.level) < 0.005) return;
     this.level = level;
