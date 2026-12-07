@@ -10,7 +10,7 @@ const SPEC = {
   dot:     { frames: ['pinch', 'drop'], fx: '<i class="gd-dot"></i>' },
   draw:    { frames: ['point'], fx: TRAIL },
   burst:   { frames: ['pinch', 'flick'], fx: '<i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i>' },
-  undo:    { frames: ['sweep'], fx: '<i class="gd-arrow">↶</i>' },
+  undo:    { frames: ['sweep'], fx: '' },
   plaster: { frames: ['plaster'], fx: '<i class="gd-wash"></i>' },
   dip:     { frames: ['dip'], fx: '' },
   stick:   { frames: ['stick'], fx: TRAIL },

@@ -1714,3 +1714,4 @@ function frame(now) {
 layout();
 requestAnimationFrame(frame);
 if (window.__lp) Object.assign(window.__lp, { startWalk, walkGo, tutorial });   // debug only
+if (window.__lp) window.__lp.startCalib = startCalib;

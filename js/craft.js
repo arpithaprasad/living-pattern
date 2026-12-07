@@ -510,30 +510,65 @@ export class Craft {
 }
 
 // ---------- the kolam walkthrough, drawn from the kambi vector ----------
+// reveal the real artwork through its index map: frac(i) says how much of task i is drawn (0..1)
+const WALKC = {};
+function revealArt(g, r, design, frac, key, tint = null, clip = null) {
+  const art = artImg(design), X = indexMap(design);
+  if (!(art && art.complete && art.naturalWidth) || !X.ready) return false;
+  const c = WALKC[design] ||= { mask: document.createElement('canvas'), layer: document.createElement('canvas'), key: '' };
+  if (c.key !== key) {
+    c.key = key; c.mask.width = c.mask.height = X.n;
+    const mx = c.mask.getContext('2d'), im = mx.createImageData(X.n, X.n), px = im.data, F = [];
+    for (let i = 0; i < 64; i++) F.push(frac(i));
+    for (let i = 0, n = X.n * X.n; i < n; i++) {
+      if (!X.on[i]) continue;
+      const t = X.t[i], t2 = X.t2[i];
+      const on = (t !== 255 && F[t] > 0 && X.f[i] <= F[t] * 254) || (t2 !== 255 && F[t2] >= 1);
+      if (on) px[i * 4 + 3] = 255;
+    }
+    mx.putImageData(im, 0, 0);
+  }
+  const S = Math.round(r.s); if (c.layer.width !== S) c.layer.width = c.layer.height = S;
+  const l = c.layer.getContext('2d');
+  l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, S, S); l.drawImage(art, 0, 0, S, S);
+  l.globalCompositeOperation = 'destination-in'; l.drawImage(c.mask, 0, 0, S, S);
+  if (tint) { l.globalCompositeOperation = 'source-atop'; l.fillStyle = tint; l.fillRect(0, 0, S, S); }
+  l.globalCompositeOperation = 'source-over';
+  g.save(); if (clip) { g.beginPath(); clip(g); g.clip(); } g.drawImage(c.layer, r.x, r.y, r.s, r.s); g.restore();
+  return true;
+}
 export function drawDesignWalk(g, view, step, t) {
   const Dq = DESIGNS.kambi, Df = DESIGNS.kambi_full, A = ART.kolam;
   const r = wallRect(view); r.x = Math.max(40, Math.min(r.x, view.w * 0.62 - r.s - 40));
   g.fillStyle = '#211712'; g.fillRect(0, 0, view.w, view.h);
   g.save(); g.fillStyle = A.edge; g.beginPath(); g.roundRect(r.x - 8, r.y - 8, r.s + 16, r.s + 16, 14); g.fill(); g.restore();
   g.drawImage(texture('kolam', 512), r.x, r.y, r.s, r.s);
-  const w = Math.max(3, Dq.w * r.s * 0.85), ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
-  const dots = Df.alldots, nd = step === 0 ? Math.floor(Math.min(1, t / 2.5) * dots.length) : dots.length;
-  for (let i = 0; i < nd; i++) { const [a, b] = W2S(r, ...dots[i]); g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
-  if (step === 1) { // lines weave around the dots, one at a time
-    Df.strokes.forEach((s, i) => { const k = ease(t * 0.8 - i * 0.45); if (k > 0) line(g, r, s.pts.slice(0, Math.max(2, Math.ceil(s.pts.length * k))), A.line, w); });
-    if (t * 0.8 > Df.strokes.length * 0.45 + 1) for (const p of Df.details) line(g, r, p, A.line, w * 0.9);
+  const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const q = (x) => Math.round(x * 96) / 96;   // the mask only rebuilds when a stroke visibly grows
+  // dots: clean circles, laid one by one with a soft pop
+  const dots = Df.alldots, R = Math.max(3, (Df.dotR || 0.0136) * r.s);
+  for (let i = 0; i < dots.length; i++) {
+    const k = step === 0 ? smooth((t - i * 0.09) / 0.35) : 1; if (k <= 0) continue;
+    const [a, b] = W2S(r, ...dots[i]); g.save(); g.globalAlpha = k; g.fillStyle = A.line; g.beginPath(); g.arc(a, b, R * (0.6 + 0.4 * k), 0, 7); g.fill(); g.restore();
   }
-  if (step === 2) { // the rules: every dot inside its own loop
-    for (const s of Df.strokes) line(g, r, s.pts, A.line, w); for (const p of Df.details) line(g, r, p, A.line, w * 0.9);
+  if (step === 1) {   // the lines weave around the dots, one after another, at an even pace
+    const n = Df.strokes.length, per = 0.55, T = t / per;
+    const f = (i) => i < n ? q(smooth(T - i)) : 0;
+    const all = T >= n;
+    revealArt(g, r, 'kambi_full', all ? () => 1 : f, all ? 'all' : 'w' + Array.from({ length: n }, (_, i) => f(i)).join(','));
+    if (all) { const k = smooth((T - n) / 1.2); g.save(); g.globalAlpha = k; const a = artImg('kambi'); if (a && a.complete) g.drawImage(a, r.x, r.y, r.s, r.s); g.restore(); }
+  }
+  if (step === 2) {   // the rules: every dot inside its own loop
+    const a = artImg('kambi'); if (a && a.complete) g.drawImage(a, r.x, r.y, r.s, r.s);
     const pulse = 0.5 + 0.5 * Math.sin(t * 3);
-    for (const [x, y] of dots) { const [a, b] = W2S(r, x, y); g.save(); g.strokeStyle = '#f0a830'; g.globalAlpha = pulse; g.lineWidth = 2; g.beginPath(); g.arc(a, b, w * 2.2, 0, 7); g.stroke(); g.restore(); }
+    for (const [x, y] of dots) { const [a2, b] = W2S(r, x, y); g.save(); g.strokeStyle = '#f0a830'; g.globalAlpha = pulse; g.lineWidth = 2; g.beginPath(); g.arc(a2, b, R * 2.2, 0, 7); g.stroke(); g.restore(); }
   }
-  if (step === 3) { // symmetry: draw one quarter, it turns into the whole
-    const k = ease(t / 2), k2 = ease((t - 2.2) / 1.6);
-    for (const s of Dq.strokes) {
-      line(g, r, s.pts.slice(0, Math.max(2, Math.ceil(s.pts.length * k))), '#f0a830', w);
-      if (k2 > 0) for (const cp of s.copies) line(g, r, cp.slice(0, Math.max(2, Math.ceil(cp.length * k2))), A.line, w);
-    }
-    if (k2 >= 1) for (const p of Dq.details) line(g, r, p, A.line, w * 0.9);
+  if (step === 3) {   // symmetry: one quarter drawn in saffron, then it turns into the whole
+    const k = q(smooth(t / 2.4)), k2 = q(smooth((t - 2.6) / 1.6));
+    const cx = r.x + r.s / 2, cy = r.y + r.s / 2, big = r.s;
+    const wedge = (gg) => { gg.moveTo(cx, cy); gg.lineTo(cx + big, cy - big); gg.lineTo(cx + big, cy + big); gg.closePath(); };
+    const rest = (gg) => { gg.rect(r.x, r.y, r.s, r.s); gg.moveTo(cx, cy); gg.lineTo(cx + big, cy + big); gg.lineTo(cx + big, cy - big); gg.closePath(); };
+    revealArt(g, r, 'kambi', () => k, 'q' + k, '#f0a830', wedge);
+    if (k2 > 0) { g.save(); g.globalAlpha = k2; const a = artImg('kambi'); g.beginPath(); rest(g); g.clip('evenodd'); if (a && a.complete) g.drawImage(a, r.x, r.y, r.s, r.s); g.restore(); }
   }
 }
