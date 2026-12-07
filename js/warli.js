@@ -6,6 +6,8 @@
 //   pinch, then open    → tap a dot
 // Coordinates are wall-normalised (0..1 on a square wall panel).
 
+// the plastered wall, textured, with a painted border (same art as the Level 1 tile)
+const WALL = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'assets/tiles/warli-wall.jpg' }) : null;
 const PASTE = '#f1e9d6', GERU = '#8a3a22', EARTH = '#6e4a30', RAW = '#5a3d2a';
 
 // ---------- shapes ----------
@@ -206,7 +208,7 @@ export class Warli {
     // plaster coats
     const coats = this.level === 1 ? this.coat : 2;
     if (coats >= 1) { g.fillStyle = EARTH; g.fillRect(r.x, r.y, r.s, r.s); }
-    if (coats >= 2) { g.fillStyle = GERU; g.fillRect(r.x, r.y, r.s, r.s); }
+    if (coats >= 2) { if (WALL && WALL.complete && WALL.naturalWidth) g.drawImage(WALL, r.x, r.y, r.s, r.s); else { g.fillStyle = GERU; g.fillRect(r.x, r.y, r.s, r.s); } }
     if (this.dabs && this.dabs.length) {
       g.save(); g.fillStyle = this.phase === 'earth' ? EARTH : GERU; g.beginPath(); g.rect(r.x, r.y, r.s, r.s); g.clip();
       for (const [x, y, d] of this.dabs) { const [a, b] = W2S(r, x, y); g.globalAlpha = 0.5; g.beginPath(); g.ellipse(a, b, r.s * 0.09, r.s * 0.075, x * 9, 0, 7); g.fill(); }
@@ -302,7 +304,7 @@ export function drawWalk(g, view, step, t) {
   // step 0: the coats go on, left to right
   const coat = step === 0 ? ease(t / 2.5) : 1, geru = step === 0 ? ease((t - 2.5) / 2.5) : 1;
   g.fillStyle = EARTH; g.fillRect(r.x, r.y, r.s * coat, r.s);
-  g.fillStyle = GERU; g.fillRect(r.x, r.y, r.s * geru, r.s);
+  if (geru >= 1 && WALL && WALL.complete && WALL.naturalWidth) g.drawImage(WALL, r.x, r.y, r.s, r.s); else { g.fillStyle = GERU; g.fillRect(r.x, r.y, r.s * geru, r.s); }
   if (step === 1) {
     const cx = r.x + r.s * 0.5, cy = r.y + r.s * 0.58, R = r.s * 0.16;
     g.fillStyle = '#3a241a'; g.beginPath(); g.ellipse(cx, cy, R, R * 0.55, 0, 0, 7); g.fill();

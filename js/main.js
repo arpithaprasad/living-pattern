@@ -321,39 +321,31 @@ function showPicker() {
     $('picker-title').textContent = COPY.warli.pickerTitle; $('picker-sub').textContent = COPY.warli.pickerSub; $('picker-free').hidden = true;
     list.classList.add('three');
     const wd = wDoneSet();
-    COPY.warli.levels.forEach((lv) => {
-      const b = document.createElement('button'); b.className = 'pick level' + (wd.has(lv.id) ? ' done' : '');
-      const thumb = document.createElement('div'); thumb.className = 'thumb';
-      const c = document.createElement('canvas'); c.width = 220; c.height = 275; warliThumb(c, lv.id); thumb.appendChild(c); b.appendChild(thumb);
-      const label = document.createElement('span');
-      label.innerHTML = `<em>Level ${lv.id}</em><b>${lv.title}</b><small>${lv.line}</small>${wd.has(lv.id) ? '<i>✓ painted</i>' : ''}`;
-      b.appendChild(label); b.onclick = () => startWarli(lv.id); list.appendChild(b);
-    });
+    renderSteps(list, COPY.warli.levels, wd, (lv) => startWarli(lv.id));
     $('picker').classList.add('show');
     return;
   }
   $('picker-title').textContent = COPY.pickerTitle; $('picker-sub').textContent = COPY.pickerSub; $('picker-free').hidden = false;
   list.classList.remove('three');
-  COPY.levels.forEach((lv) => {
-    const b = document.createElement('button');
-    b.className = 'pick level' + (done.has(lv.id) ? ' done' : '');
-    const thumb = document.createElement('div'); thumb.className = 'thumb';
-    if (lv.img) { const im = document.createElement('img'); im.src = lv.img; im.alt = ''; thumb.appendChild(im); }
-    else {
-      const c = document.createElement('canvas'); c.width = 220; c.height = 275;
-      drawThumb(c, lv.id === 5 ? [] : LOTUS.state, lv.id === 5 ? null : shapeOf(LOTUS), lv.id === 2);
-      thumb.appendChild(c);
-    }
-    b.appendChild(thumb);
-    const label = document.createElement('span');
-    label.innerHTML = `<em>Level ${COPY.levels.indexOf(lv) + 1}</em><b>${lv.title}</b><small>${lv.line}</small>${done.has(lv.id) ? '<i>✓ drawn</i>' : ''}`;
-    b.appendChild(label);
-    b.onclick = () => startLevel(lv);
-    list.appendChild(b);
-  });
+  renderSteps(list, COPY.levels, done, startLevel);
   $('picker').classList.add('show');
 }
 function hidePicker() { $('picker').classList.remove('show'); }
+// the path: a staircase of tiles, Level 1 at the bottom. Each finished level shows the tile it unlocked.
+function renderSteps(list, levels, done, pick) {
+  list.innerHTML = ''; list.classList.add('steps');
+  const next = levels.find(l => !done.has(l.id));
+  levels.forEach((lv, i) => {
+    const st = done.has(lv.id) ? 'done' : lv === next ? 'next' : 'later';
+    const b = document.createElement('button');
+    b.className = 'step ' + st; b.style.setProperty('--i', i);
+    b.innerHTML = `<span class="tile"><img src="${lv.tile}" alt=""></span>
+      <span class="lbl"><em>Level ${i + 1} · ${COPY.steps[st]}</em><b>${lv.title}</b><small>${lv.line}</small></span>`;
+    b.setAttribute('aria-label', `Level ${i + 1}: ${lv.title}, ${COPY.steps[st]}`);
+    b.onclick = () => pick(lv);
+    list.appendChild(b);
+  });
+}
 $('picker-free').onclick = () => startLevel(COPY.levels[4]);
 
 function drawThumb(c, state, shape, quarters = false) {
@@ -1016,6 +1008,11 @@ function showReveal(kind) {
   $('reveal-photo').hidden = !realPhoto;
   if (kind !== 'free') { $('reveal-yours').src = snapshot(); $('reveal-yours-cap').textContent = COPY.reflectYours; }
   if (realPhoto) { $('reveal-photo-img').src = realPhoto; $('reveal-photo-cap').textContent = kind === 'colour' ? COPY.reflectFestival : COPY.reflectReal; }
+  const lvNow = COPY.levels.find(l => l.id === G.level);
+  if (lvNow && lvNow.tile && kind !== 'free') {
+    $('reveal-photo').hidden = false; $('reveal-photo').classList.add('tile');
+    $('reveal-photo-img').src = lvNow.tile; $('reveal-photo-cap').textContent = COPY.steps.unlocked(lvNow.tileName);
+  } else $('reveal-photo').classList.remove('tile');
   $('reveal-rule').textContent = T.rule || '';
   $('reveal-sources').textContent = T.sources || '';
   $('reveal').classList.add('show');
@@ -1320,6 +1317,9 @@ function warliFinished() {
   const rv = COPY.warli.reveal[W.level];
   setTimeout(() => {
     $('wreveal-title').textContent = rv.title; $('wreveal-body').textContent = rv.body;
+    const lv = COPY.warli.levels.find(l => l.id === W.level);
+    $('wreveal-yours').src = canvas.toDataURL('image/jpeg', 0.8); $('wreveal-yours-cap').textContent = COPY.steps.yours;
+    $('wreveal-tile').src = lv.tile; $('wreveal-tile-cap').textContent = COPY.steps.unlocked(lv.tileName);
     $('wreveal-src').textContent = COPY.warli.sources;
     const nx = $('wreveal-next'); nx.hidden = W.level >= 3; nx.textContent = COPY.warli.next;
     nx.onclick = () => startWarli(W.level + 1);

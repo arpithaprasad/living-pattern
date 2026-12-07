@@ -79,9 +79,9 @@ export const COPY = {
     pickerTitle: 'Paint a Warli wall',
     pickerSub: 'Warli families of Maharashtra paint their mud walls for weddings and harvests: white rice paste on red earth, drawn with a bamboo stick.',
     levels: [
-      { id: 1, title: 'Plaster the wall', line: 'Open hand, slow circles: a coat of earth, then red ochre.' },
-      { id: 2, title: 'Paint a person', line: 'Dip the stick, then a circle and two triangles.' },
-      { id: 3, title: 'The tarpa dance', line: 'Draw the spiral: dancers join hands around the tarpa player.' },
+      { id: 1, title: 'Plaster the wall', line: 'Open hand, slow circles: a coat of earth, then red ochre.', tile: 'assets/tiles/warli-wall.jpg', tileName: 'A ready wall' },
+      { id: 2, title: 'Paint a person', line: 'Dip the stick, then a circle and two triangles.', tile: 'assets/tiles/warli-circle.jpg', tileName: 'Circle of dancers' },
+      { id: 3, title: 'The tarpa dance', line: 'Draw the spiral: dancers join hands around the tarpa player.', tile: 'assets/tiles/warli-panel.jpg', tileName: 'Tarpa dance panel' },
     ],
     prompts: {
       earth: 'Open your hand flat and move it in slow circles to spread the earth',
@@ -116,6 +116,7 @@ export const COPY = {
     },
     next: 'Next level', home: 'Back to the levels', sources: 'Sources: Vikaspedia, “Warli painting: the traditional tribal art of Maharashtra”; Incredible India (Govt. of India); Wikipedia, “Warli painting”.',
   },
+  steps: { done: 'drawn', next: 'next', later: 'not yet', unlocked: (n) => `Unlocked: ${n}`, yours: 'Yours' },
   restNudge: 'Your arm has been up a while. Lower your hand to rest: the doorstep will wait.',
   calib: {
     waiting: 'show your hand to the camera, elbow resting…',
@@ -151,11 +152,11 @@ export const COPY = {
   pickerSub: 'Five doorsteps. Each one teaches something new about kolam, and takes away a little help.',
   pickerFree: 'or just draw freely →',
   levels: [
-    { id: 1, title: 'At the threshold', line: 'Sweep, lay the dots, draw a quarter: symmetry draws the rest.' },
-    { id: 2, title: 'On your own', line: 'The same kolam, every line drawn by your hand.' },
-    { id: 3, title: 'Festival colours', line: 'Pinch coloured powder from the bowls, rub it in.', img: 'assets/colour-kolam.jpg' },
-    { id: 4, title: 'Beyond dots', line: 'Flowers and stars, drawn motif by motif.', img: 'assets/motif-kolam.jpg' },
-    { id: 5, title: 'Your own', line: 'Free drawing on 25 dots, mirrored four ways.' },
+    { id: 1, title: 'At the threshold', line: 'Sweep, lay the dots, draw a quarter: symmetry draws the rest.', tile: 'assets/tiles/kolam-kambi.jpg', tileName: 'Kambi kolam' },
+    { id: 2, title: 'On your own', line: 'The same kolam, every line drawn by your hand.', tile: 'assets/tiles/kolam-sikku.jpg', tileName: 'Sikku kolam' },
+    { id: 3, title: 'Festival colours', line: 'Bunch your fingers over a shape, then fling them open.', img: 'assets/colour-kolam.jpg', tile: 'assets/tiles/kolam-festival.jpg', tileName: 'Festival kolam' },
+    { id: 4, title: 'Beyond dots', line: 'Flowers and stars, drawn motif by motif.', img: 'assets/motif-kolam.jpg', tile: 'assets/tiles/kolam-floral.jpg', tileName: 'Floral kolam' },
+    { id: 5, title: 'Your own', line: 'Free drawing on 25 dots, mirrored four ways.', tile: 'assets/tiles/kolam-dots.jpg', tileName: 'Your own kolam' },
   ],
 
   intro2: {

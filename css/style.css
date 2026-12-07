@@ -374,3 +374,39 @@ button.dwelling { outline: 3px solid var(--marigold); outline-offset: 3px; }
 #discover .row { justify-content: space-between; align-items: center; }
 .map-marker.soon .tag { white-space: nowrap; }
 .map-marker.soon .tag b, .map-marker.soon .tag em { display: inline; margin: 0 6px 0 0; }
+
+/* ---------- v1.8 the path: a staircase of tiles ---------- */
+#picker .card.wide { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; grid-template-rows: auto auto 1fr auto; column-gap: var(--space-8); max-width: 1160px; align-items: start; }
+#picker .card.wide > #picker-tabs { grid-column: 1; grid-row: 1; margin: 0 0 var(--space-2); background: none; padding: 0; }
+#picker .card.wide > #picker-title { grid-column: 1; grid-row: 2; }
+#picker .card.wide > #picker-sub { grid-column: 1; grid-row: 3; }
+#picker .card.wide > #picker-free { grid-column: 1; grid-row: 4; justify-self: start; }
+#picker-list.steps { grid-column: 2; grid-row: 1 / span 4; display: flex; flex-direction: column-reverse; gap: 0; margin: 0; padding: var(--space-2) 0 var(--space-2); --rise: 64px; }
+#picker-list.steps .step { position: relative; display: flex; align-items: center; gap: var(--space-4); margin-left: calc(var(--i) * var(--rise)); width: calc(100% - 4 * var(--rise));
+  padding: 6px 12px 10px 6px; background: none; border: 0; border-bottom: 4px solid var(--paper-deep); border-radius: 0; box-shadow: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+/* the riser: a short wall up to the next step */
+#picker-list.steps .step::before { content: ''; position: absolute; left: -4px; bottom: -4px; width: 4px; height: 100%; background: var(--paper-deep); }
+#picker-list.steps .step:first-child::before { display: none; }
+#picker-list.steps .tile { flex: none; width: 104px; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 2px solid var(--ink); box-shadow: 4px 5px 0 var(--ink); transition: transform .2s, box-shadow .2s; }
+#picker-list.steps .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#picker-list.steps .lbl em { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-muted); }
+#picker-list.steps .lbl b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.1; margin: 2px 0; }
+#picker-list.steps .lbl small { display: block; font-size: 15px; line-height: 21px; color: var(--ink-muted); max-width: 380px; }
+#picker-list.steps .step.later .tile img { filter: grayscale(.6) brightness(.45) blur(1.5px); }
+#picker-list.steps .step.later .tile { border-style: dashed; box-shadow: none; }
+#picker-list.steps .step.next .tile { outline: 3px solid var(--marigold); outline-offset: 3px; }
+#picker-list.steps .step.next .lbl em { color: var(--jewel-maroon); }
+#picker-list.steps .step.done .lbl em { color: var(--jewel-peacock); }
+#picker-list.steps .step:hover .tile, #picker-list.steps .step.dwelling .tile { transform: translate(-2px, -3px); box-shadow: 7px 8px 0 var(--ink); }
+#picker-list.steps .step.dwelling { outline: none; }
+@media (max-width: 900px) { #picker .card.wide { grid-template-columns: 1fr; } #picker-list.steps { grid-column: 1; grid-row: auto; --rise: 24px; } }
+/* the unlocked tile on the end cards */
+#reveal-photo.tile img, #wreveal .tile img { border-radius: 8px; box-shadow: 4px 5px 0 var(--ink); }
+#wreveal .compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-3) 0; }
+#wreveal .compare figure { margin: 0; }
+#wreveal .compare img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: var(--radius-sm); border: var(--border-ink); }
+#wreveal .compare figcaption { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-muted); text-align: center; margin-top: var(--space-2); }
+#picker-list.steps .step { text-transform: none; letter-spacing: normal; font-weight: 400; min-height: 0; }
+#picker-list.steps .lbl b { letter-spacing: 0; }
+#picker .card.wide { text-align: left; }
+#picker .card.wide > #picker-title { font-size: 52px; line-height: 1.05; margin: 0 0 var(--space-3); }
