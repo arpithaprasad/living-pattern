@@ -370,7 +370,7 @@ function showDiscover(card = null, onGo = null) {
   S.playing = false;
   if (!card) S.discovered = true;
   const c = card || { place: COPY.discoverPlace, title: COPY.discoverTitle, body: COPY.discover, note: COPY.discoverNote,
-                      sources: COPY.discoverSources, btn: COPY.discoverBtn, img: 'assets/lotus-kolam.jpg' };
+                      sources: COPY.discoverSources, btn: COPY.discoverBtn, img: 'assets/tiles/kolam-sikku.jpg' };
   $('discover-img').src = c.img;
   $('discover-place').textContent = c.place || '';
   $('discover-title').textContent = c.title;
@@ -715,7 +715,7 @@ function startRitual(id) {
     opts = { kolam, sweep: false, autoDots: true, colourBase: { lines: base.lines, rotations: base.rotations, whole: false } };
   } else if (id === 4) {
     kolam = new Kolam(CONFIG.n, () => false);
-    G.pattern = { name: 'Flower & star kolam', photo: 'assets/motif-kolam.jpg' };
+    G.pattern = { name: 'Flower & star kolam', photo: 'assets/tiles/kolam-floral.jpg' };
     opts = { kolam, guides: motifGuides(), thin: 0.5, leaves: 10, dust: 160 };
   } else {
     kolam = new Kolam(CONFIG.n, null);
@@ -926,7 +926,7 @@ function startMotif() {
   engine = new PathEngine(def, CONFIG.n);
   const lesson = PATTERNS.find(p => p.lesson === 'Sarali varisai 2').phrases;
   G.plan = def.sections.map((sec, i) => ({ phrase: i === def.sections.length - 1 ? lesson[lesson.length - 1] : lesson[i % (lesson.length - 1)], segs: 0 }));
-  G.pattern = { name: def.name, photo: 'assets/motif-kolam.jpg' };
+  G.pattern = { name: def.name, photo: 'assets/tiles/kolam-floral.jpg' };
   engine.begin(0);
   S.revealed = false; S.playing = true;
   hidePicker(); hideReveal(); hideColourUI();
@@ -1003,7 +1003,7 @@ function showReveal(kind) {
   $('reveal-close').textContent = COPY.revealClose; $('reveal-close').hidden = !!next;
   // yours vs the real one
   const photo = (kind === 'colour' ? (S.base && S.base.photo) : G.pattern && G.pattern.photo) || null;
-  const realPhoto = kind === 'colour' ? 'assets/colour-kolam.jpg' : photo;
+  const realPhoto = kind === 'colour' ? 'assets/tiles/kolam-festival.jpg' : photo;
   $('reveal-compare').hidden = kind === 'free';
   $('reveal-photo').hidden = !realPhoto;
   if (kind !== 'free') { $('reveal-yours').src = snapshot(); $('reveal-yours-cap').textContent = COPY.reflectYours; }
@@ -1149,13 +1149,14 @@ $('calib-reset').onclick = () => { CALIB = { ...CALIB_DEFAULT }; try { localStor
 $('btn-calib').onclick = () => { if (hands) startCalib(); else say(COPY.calib.noHands, 3000); };
 $('btn-help').onclick = () => { if (!S.started) return; goHome(true); hidePicker(); tutorial.start(); };
 $('btn-info').onclick = () => {
+  if (!S.started) return;
   log.set('info_opened', 'yes');
-  showReveal(1);
-  $('reveal-title').textContent = 'What’s a kolam?'; $('reveal-body').textContent = '';
-  $('reveal-more').hidden = false; $('reveal-more-btn').hidden = true;
-  $('reveal-free').hidden = $('reveal-learn').hidden = true;
-  $('reveal-close').hidden = false; $('reveal-close').textContent = 'Back';
-  $('reveal-compare').hidden = true; $('reveal-rule').textContent = ''; $('reveal-sources').textContent = '';
+  const art = S.artChosen ? S.art : 'kolam';
+  const k = art === 'warli' ? COPY.warli.discover
+    : { place: COPY.discoverPlace, title: COPY.discoverTitle, body: COPY.discover, note: COPY.discoverNote, sources: COPY.discoverSources, img: 'assets/tiles/kolam-sikku.jpg' };
+  const wasPlaying = S.playing; S.playing = false;
+  showDiscover({ ...k, btn: COPY.infoBack }, () => { S.playing = wasPlaying; });
+  $('discover-back').hidden = true;
 };
 
 // ---------- test logging (L) and next tester (N) ----------
@@ -1208,7 +1209,16 @@ $('start-privacy').textContent = COPY.privacy;
 $('picker-title').textContent = COPY.pickerTitle;
 $('picker-sub').textContent = COPY.pickerSub;
 $('picker-free').textContent = COPY.pickerFree;
-if (q.get('debug') === '1') { $('debug').hidden = false; window.__lp = { get engine() { return engine; }, G, get view() { return view; }, finish: () => finish(), get colour() { return colour; }, get TH() { return TH; }, get W() { return W; }, tutorial }; }
+if (q.get('debug') === '1') { $('debug').hidden = false; window.__lp = { fakeHand: (sx, sy, pose) => {
+    if (!hands || !hands.fake) { hands = { fake: true, present: false, cursor: null, pose: 'none', grabCount: 0, burstCount: 0, vHold: 0, lastSeen: 0, rubbing: false, pinching: false, update() {} }; tutorial.handsReady = true; }
+    const h = hands;
+    if (sx == null) { h.present = false; h.cursor = null; return; }
+    const was = h.pose;
+    h.present = true; h.lastSeen = performance.now(); h.pose = pose; h.pinching = pose === 'pinch';
+    h.cursor = { x: CALIB.x0 + sx / view.w * (CALIB.x1 - CALIB.x0), y: CALIB.y0 + sy / view.h * (CALIB.y1 - CALIB.y0) };
+    if (pose === 'fist' && was !== 'fist') h.grabCount++;
+    if (pose === 'open' && was === 'bunch') h.burstCount++;
+  }, get engine() { return engine; }, G, get view() { return view; }, finish: () => finish(), get colour() { return colour; }, get TH() { return TH; }, get W() { return W; }, tutorial }; }
 
 $('start-btn').onclick = async () => {
   $('start-btn').disabled = true;
@@ -1372,9 +1382,9 @@ function showMap() {
 }
 function hideMap() { $('map').classList.remove('show'); }
 function chooseArt(art) {
-  hideMap(); setArt(art); log.append('timeline', 'chose ' + art);
+  hideMap(); $('discover-back').hidden = false; setArt(art); log.append('timeline', 'chose ' + art);
   const k = art === 'warli' ? COPY.warli.discover
-    : { place: COPY.discoverPlace, title: COPY.discoverTitle, body: COPY.discover, note: COPY.discoverNote, sources: COPY.discoverSources, btn: COPY.discoverBtn, img: 'assets/lotus-kolam.jpg' };
+    : { place: COPY.discoverPlace, title: COPY.discoverTitle, body: COPY.discover, note: COPY.discoverNote, sources: COPY.discoverSources, btn: COPY.discoverBtn, img: 'assets/tiles/kolam-sikku.jpg' };
   showDiscover({ ...k, btn: seen(art) ? COPY.map.goSeen : k.btn }, () => afterIntro(art));
 }
 function afterIntro(art) {

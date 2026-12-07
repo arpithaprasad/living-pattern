@@ -545,7 +545,7 @@ export function drawPalette(ctx, view, palette, chosen, sinceChange = 1e9, hover
   const top = spots[spots.length - 1], bot = spots[0];
   ctx.globalAlpha = 0.85; ctx.fillStyle = '#f4ede0'; ctx.textAlign = 'center';
   ctx.font = `600 ${Math.round(Math.max(16, view.unit * 0.21))}px Catamaran, sans-serif`;
-  ctx.fillText('pinch to pick up', top.x, top.y - top.r * 2.1);
+  ctx.fillText('make a fist to take some', top.x, top.y - top.r * 2.1);
   if (chosen >= 0) { ctx.globalAlpha = 0.7; ctx.fillText(palette[chosen].name, bot.x, bot.y + bot.r * 2.6); }
   ctx.restore();
 }

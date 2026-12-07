@@ -15,12 +15,12 @@
   <aside id="fact" aria-live="polite"><b>Did you know?</b><p id="fact-text"></p></aside>
 
   <div id="controls">
-    <button id="btn-home" title="back to the levels (Esc)" aria-label="Back to levels">⌂</button>
+    <button id="btn-home" title="back (Esc): levels, then the map" aria-label="Back">⌂</button>
     <button id="btn-drone" title="mute the drone" aria-label="Mute drone">♪</button>
     <button id="btn-reset" title="fresh start" aria-label="Reset pattern">↺</button>
     <button id="btn-calib" title="recalibrate (or hold ✌ for a second)" aria-label="Recalibrate your comfort zone">⟲</button>
       <button id="btn-help" title="warm up your hands" aria-label="Gesture warm-up">✋</button>
-    <button id="btn-info" title="what’s a kolam?" aria-label="About kolam">?</button>
+    <button id="btn-info" title="about this art" aria-label="About this art form">?</button>
   </div>
 
   <div id="meter" aria-hidden="true">
@@ -36,7 +36,7 @@
       <div class="calib-text">
         <span class="kicker">Comfort zone</span>
         <h2 id="calib-title">Rest your elbow</h2>
-        <p>Put your elbow on the table and move your hand in a slow circle, only as big as feels easy. That small circle will cover the whole doorstep, so your arm never has to reach.</p>
+        <p>Put your elbow on the table and move your hand in a slow circle, only as big as feels easy. That small circle will cover the whole screen, so your arm never has to reach.</p>
         <div class="calib-track"><span id="calib-bar"></span></div>
         <p id="calib-status" class="small" aria-live="polite"></p>
         <div class="row"><button id="calib-skip" class="link">skip</button><button id="calib-reset" class="link">use the default</button></div>
@@ -86,7 +86,7 @@
 
   <section id="discover" role="dialog" aria-labelledby="discover-title">
     <div class="card wide discover">
-      <img id="discover-img" src="assets/lotus-kolam.jpg" alt="A white rice-flour kolam with lotus motifs on a brown floor">
+      <img id="discover-img" src="assets/tiles/kolam-sikku.jpg" alt="">
       <div class="discover-text">
         <p class="eyebrow" id="discover-place"></p>
         <h2 id="discover-title"></h2>
@@ -123,8 +123,8 @@
       <h2 id="reveal-title"></h2>
       <p id="reveal-body"></p>
       <div id="reveal-compare" hidden>
-        <figure><img id="reveal-yours" alt="The kolam you drew"><figcaption id="reveal-yours-cap"></figcaption></figure>
-        <figure id="reveal-photo"><img id="reveal-photo-img" alt="Photo of the lotus kolam this pattern comes from"><figcaption id="reveal-photo-cap"></figcaption></figure>
+        <figure><img id="reveal-yours" alt="What you drew"><figcaption id="reveal-yours-cap"></figcaption></figure>
+        <figure id="reveal-photo"><img id="reveal-photo-img" alt="The traditional design this level unlocks"><figcaption id="reveal-photo-cap"></figcaption></figure>
       </div>
       <p class="small" id="reveal-rule"></p>
       <div id="reveal-more" hidden></div>

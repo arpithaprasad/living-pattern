@@ -1,10 +1,10 @@
 // content.js — all words in one place, so copy can be tested and revised.
-// ⚠ Cultural copy is a DRAFT — verify against Nagarajan (Feeding a Thousand
-// Souls) and the IGNCA Kolam volume before user testing / presenting.
+// Shared screens (start, map, warm-up, calibration, rest, coach) stay art-neutral;
+// kolam and Warli words live only inside their own modules.
 
 export const COPY = {
   startTitle: 'The Living Pattern',
-  startSub: 'Sweep the doorstep, lay the dots, and draw a kolam in rice flour, with your hands in the air.',
+  startSub: 'Learn India’s hand-drawn floor and wall art the way it is passed on: by doing it, with your hands in the air.',
   startBtn: 'Begin',
   privacy: 'Uses your camera to see your hand. Nothing is recorded or uploaded.',
 
@@ -23,7 +23,7 @@ export const COPY = {
   undone: 'undone ↶',
   coach: {
     sweep: ['Sweep', 'open your hand flat and wave it across'],
-    grab: ['Grab flour', 'make a fist in the bowl'],
+    grab: ['Grab', 'make a fist over the bowl'],
     dot: ['Drop a dot', 'pinch over a mark, then open your fingers'],
     draw: ['Draw', 'point your index finger; open your hand to lift'],
     burst: ['Sprinkle colour', 'bunch your fingertips over a shape, then fling them open'],
@@ -58,14 +58,14 @@ export const COPY = {
   arts: { kolam: 'Kolam · Tamil Nadu', warli: 'Warli · Maharashtra' },
   warli: {
     discover: {
-      place: 'Palghar and Thane, Maharashtra', title: 'Warli', img: 'assets/warli-tarpa.jpg',
+      place: 'Palghar and Thane, Maharashtra', title: 'Warli', img: 'assets/tiles/warli-panel.jpg',
       body: [
         'The Warli are an Adivasi community of the hills and coast north of Mumbai. For weddings and harvests, they paint the walls of their homes.',
         'The wall is first coated with earth and cow dung, then red ochre (geru). The white is rice ground into a paste, painted with a bamboo stick chewed at the end until it is soft like a brush.',
         'Everything is built from three shapes: a circle, a triangle and a square. From them come people, animals, trees and the tarpa dance.',
       ],
       note: 'Painting in the air is this project’s addition. Real Warli is painted on the wall itself.',
-      sources: 'Sources: Vikaspedia, “Warli painting: the traditional tribal art of Maharashtra”; Incredible India (Govt. of India); Wikipedia, “Warli painting”. Picture: drawn in this app.',
+      sources: 'Sources: Vikaspedia, “Warli painting: the traditional tribal art of Maharashtra”; Incredible India (Govt. of India); Wikipedia, “Warli painting”. Artwork drawn for this project.',
       btn: 'See how Warli is painted →',
     },
     walk: [
@@ -76,8 +76,8 @@ export const COPY = {
       { title: 'The tarpa dance', text: 'Men and women join hands and circle the tarpa player, a horn made from a dried gourd and bamboo. Painted, the circle becomes a spiral of figures.' },
     ],
     walkCount: (i, n) => `How Warli is painted · ${i} / ${n}`,
-    pickerTitle: 'Paint a Warli wall',
-    pickerSub: 'Warli families of Maharashtra paint their mud walls for weddings and harvests: white rice paste on red earth, drawn with a bamboo stick.',
+    pickerTitle: 'Your path',
+    pickerSub: 'Three levels on the wall. Each one teaches something new about Warli, from plaster to the tarpa dance.',
     levels: [
       { id: 1, title: 'Plaster the wall', line: 'Open hand, slow circles: a coat of earth, then red ochre.', tile: 'assets/tiles/warli-wall.jpg', tileName: 'A ready wall' },
       { id: 2, title: 'Paint a person', line: 'Dip the stick, then a circle and two triangles.', tile: 'assets/tiles/warli-circle.jpg', tileName: 'Circle of dancers' },
@@ -116,8 +116,9 @@ export const COPY = {
     },
     next: 'Next level', home: 'Back to the levels', sources: 'Sources: Vikaspedia, “Warli painting: the traditional tribal art of Maharashtra”; Incredible India (Govt. of India); Wikipedia, “Warli painting”.',
   },
-  steps: { done: 'drawn', next: 'next', later: 'not yet', unlocked: (n) => `Unlocked: ${n}`, yours: 'Yours' },
-  restNudge: 'Your arm has been up a while. Lower your hand to rest: the doorstep will wait.',
+  infoBack: 'Back',
+  steps: { done: 'done', next: 'next', later: 'not yet', unlocked: (n) => `Unlocked: ${n}`, yours: 'Yours' },
+  restNudge: 'Your arm has been up a while. Lower your hand to rest: your drawing will wait.',
   calib: {
     waiting: 'show your hand to the camera, elbow resting…',
     moving: 'that’s it, keep circling slowly…',
@@ -127,7 +128,7 @@ export const COPY = {
   // gesture warm-up (before the first level): one tile per gesture
   warmup: {
     title: 'Warm up your hands',
-    sub: 'Five hand shapes make every kolam here. Watch each one, then show it to the camera.',
+    sub: 'Five hand shapes are all you need, for every art here. Watch each one, then show it to the camera.',
     skip: 'skip warm-up',
     skipOne: 'skip this one',
     go: 'Begin →',
@@ -141,15 +142,15 @@ export const COPY = {
     oneMore: 'one more dot',
     keepGoing: 'keep going…',
     steps: [
-      { key: 'sweep', name: 'Sweep', how: 'open your hand flat and wave it across', mouse: 'mouse: move across the screen', why: 'This clears the doorstep before you draw.' },
-      { key: 'grab', name: 'Grab', how: 'close your hand into a fist', mouse: 'mouse: click once', why: 'A fist in the bowl grabs a handful of rice flour.' },
-      { key: 'dot', name: 'Drop a dot', how: 'pinch, then open your fingers', mouse: 'mouse: click twice', why: 'Each dot is a pinch of flour, let go.' },
-      { key: 'draw', name: 'Draw', how: 'point your index finger and move it', mouse: 'mouse: hold the button and drag', why: 'The flour falls from your fingertip while you point.' },
+      { key: 'sweep', name: 'Sweep', how: 'open your hand flat and wave it across', mouse: 'mouse: move across the screen', why: 'Clears the ground, or spreads plaster on a wall.' },
+      { key: 'grab', name: 'Grab', how: 'close your hand into a fist', mouse: 'mouse: click once', why: 'A fist over the bowl picks up flour, paste or colour.' },
+      { key: 'dot', name: 'Drop a dot', how: 'pinch, then open your fingers', mouse: 'mouse: click twice', why: 'Pinch and let go to place a single dot.' },
+      { key: 'draw', name: 'Draw', how: 'point your index finger and move it', mouse: 'mouse: hold the button and drag', why: 'Your fingertip draws while you point.' },
       { key: 'burst', name: 'Sprinkle colour', how: 'bunch your fingertips, then fling them open', mouse: 'mouse: click twice', why: 'Like flinging a pinch of coloured powder.' },
     ],
   },
   pickerTitle: 'Your path',
-  pickerSub: 'Five doorsteps. Each one teaches something new about kolam, and takes away a little help.',
+  pickerSub: 'Five levels at the doorstep. Each one teaches something new about kolam, and takes away a little help.',
   pickerFree: 'or just draw freely →',
   levels: [
     { id: 1, title: 'At the threshold', line: 'Sweep, lay the dots, draw a quarter: symmetry draws the rest.', tile: 'assets/tiles/kolam-kambi.jpg', tileName: 'Kambi kolam' },
@@ -160,30 +161,30 @@ export const COPY = {
   ],
 
   intro2: {
-    place: 'Level 3', title: 'On your own', img: 'assets/lotus-kolam.jpg',
+    place: 'Level 2', title: 'On your own', img: 'assets/tiles/kolam-sikku.jpg',
     body: [
-      'In Level 2, mirror pens copied your hand, so you only drew a quarter. Kolams are drawn by one hand, so here you draw every part yourself.',
-      'Kolam is a symmetry tradition: the pattern is still balanced, but now it is your hand that makes it so. The song is longer too.',
+      'In Level 1, symmetry copied your hand, so you only drew a quarter. Kolams are drawn by one hand, so here you draw every part yourself.',
+      'Kolam is a symmetry tradition: the pattern is still balanced, but now it is your hand that makes it so.',
     ],
     note: '', sources: '', btn: 'Start drawing →',
   },
   intro3: {
-    place: 'Level 4', title: 'Festival colours', img: 'assets/colour-kolam.jpg',
+    place: 'Level 3', title: 'Festival colours', img: 'assets/tiles/kolam-festival.jpg',
     body: [
       'Everyday kolams are usually white. For festivals they often grow larger, and coloured powders are sometimes added.',
-      'Coloured kolam powder is pinched between the fingers and sprinkled. Here each colour is also a note, Sa Ri Ga Ma Pa Da: pinch a colour to pick it up and hear its note, carry it to a shape, and hum that note. In tune, the powder pours in about a second; off the note it still pours, slowly, and tells you to go a little higher or lower.',
+      'Coloured powder is taken between the fingertips and sprinkled. Here, make a fist over a colour bowl to take some, hold your bunched fingertips over a shape, then fling them open to sprinkle it in. Wave left to undo.',
     ],
-    note: '', sources: 'Photo: Michael Backman, Women’s Kolam Patterns of Tamil Nadu, South India (Kumbakonam). Sources: Backman; IGNCA, Martha Strawn collection.',
+    note: '', sources: 'Sources: Michael Backman, Women’s Kolam Patterns of Tamil Nadu; IGNCA, Martha Strawn collection.',
     btn: 'Start colouring →',
   },
   intro4: {
-    place: 'Level 5', title: 'Beyond dots', img: 'assets/motif-kolam.jpg',
+    place: 'Level 4', title: 'Beyond dots', img: 'assets/tiles/kolam-floral.jpg',
     body: [
-      'Not every kolam grows from a dot grid. This one, photographed at a doorstep, is built from motifs: flowers, stars, eyes and small round tiles, set out in a diamond.',
+      'Not every kolam grows from a dot grid. Some are built from motifs: flowers, stars, eyes and small round tiles, set out by eye in a diamond.',
       'You’ll draw it one motif per phrase, and mirror pens copy each one around the centre. Then colour it in, like the original.',
     ],
-    note: 'Rebuilt by hand from the photo: the placement matches, the curves are close approximations.',
-    sources: 'Photo: Martha Strawn, Tamil Nadu, 1977–1986. Martha Strawn Collection, IGNCA Cultural Archives, New Delhi.', btn: 'Start drawing →',
+    note: 'Based on a kolam recorded at a Tamil Nadu doorstep; the curves are close approximations.',
+    sources: 'Source: Martha Strawn Collection, IGNCA Cultural Archives, New Delhi.', btn: 'Start drawing →',
   },
   th: {
     sweep: 'First, sweep the doorstep: open your hand flat, like a broom, and sweep the leaves and dust away',
@@ -245,9 +246,9 @@ export const COPY = {
     freePrompt: 'point to draw · open your hand to lift · wave left to undo',
     freeDone: 'Done drawing ✓',
   },
-  colourIntro: 'pinch a colour to pick it up and hear its note · carry it to a shape · hum that note to fill it',
-  promptPickUp: 'point at a colour and pinch to pick it up',
-  promptColour: 'hold your finger on a shape and hum the colour’s note · pinch the colour again to hear it',
+  colourIntro: 'make a fist over a colour to take some · bunch your fingertips over a shape · fling them open to sprinkle',
+  promptPickUp: 'make a fist over a colour bowl to take some',
+  promptColour: 'bunch your fingertips over a shape, then fling them open',
   colourDone: 'Done colouring ✓',
   placeMotif: 'next motif starts here',
   motifDone: (label) => `${label} ✓`,
@@ -255,11 +256,11 @@ export const COPY = {
   reflectFestival: 'A festival kolam',
   reveal: {
     dots: { title: 'You drew a real kolam.', body: (k) => `This is the heart of a traditional lotus kolam: ${k} lines woven around 13 dots. You finished at the centre, where the flower goes.`,
-            rule: 'The rule you followed: every dot encircled, every line closed.', sources: 'Photo: photographer unknown (via Google Images). Sources: IGNCA; Nagarajan (2018); Journal of Mathematics and the Arts (2024).' },
+            rule: 'The rule you followed: every dot encircled, every line closed.', sources: 'Sources: IGNCA; Nagarajan (2018); Journal of Mathematics and the Arts (2024).' },
     motif: { title: 'You drew a motif kolam.', body: 'No dots this time: flowers, stars and tiles, set out by eye in a diamond, the way it was drawn at a doorstep.',
-             rule: 'Motif kolams are placed by eye and balanced by symmetry.', sources: 'Rebuilt from a photo by Martha Strawn (IGNCA Cultural Archives).' },
+             rule: 'Motif kolams are placed by eye and balanced by symmetry.', sources: 'Source: Martha Strawn Collection, IGNCA Cultural Archives.' },
     colour: { title: 'Festival colours.', body: (n, names) => `You filled ${n} shape${n === 1 ? '' : 's'}${names.length ? ' in ' + names.join(', ') : ''}. On festival days kolams grow bigger and brighter.`,
-              rule: '', sources: 'Festival kolam photo: Michael Backman, Kumbakonam. Sources: Backman; IGNCA (Martha Strawn collection).' },
+              rule: '', sources: 'Sources: Michael Backman; IGNCA (Martha Strawn collection).' },
     own: { title: 'Your own kolam.', body: 'Drawn freehand on 25 dots, mirrored four ways. Every kolam drawn at a doorstep is a little different, like this one.', rule: 'Kolams are often symmetric: one hand draws, and the pattern balances around the centre.', sources: '' },
     free: { title: 'You drew a kolam!', body: (k) => `${k} line${k === 1 ? '' : 's'} woven around 25 dots, every turn chosen by you.`, rule: '', sources: '' },
   },
@@ -270,7 +271,7 @@ export const COPY = {
   promptSwept: 'swept away — hum to draw again',
 
   revealTitle: 'You drew a sikku kolam.',
-  revealBody: 'One unbroken line, looping around 25 dots. You steered it; your voice coloured it.',
+  revealBody: 'One unbroken line, looping around 25 dots, steered by your hand.',
   revealBodyGuided: 'One unbroken line around 25 dots, drawn phrase by phrase. Now try making your own.',
   discoverTitle: 'Kolam',
   discoverPlace: 'Tamil Nadu, South India',
@@ -280,7 +281,7 @@ export const COPY = {
     'The rice flour also feeds ants and birds. By evening the kolam has been walked over and worn away, and the next morning it is drawn again.',
   ],
   discoverNote: 'Drawing in the air with your hands is this project’s addition. A real kolam is drawn on the ground, crouching at the doorstep.',
-  discoverSources: 'Sources: IGNCA, Kolam: Ritualistic Threshold Drawings of Tamil Nadu; Vijaya Nagarajan, Feeding a Thousand Souls (2018). Photo: photographer unknown (found via Google Images).',
+  discoverSources: 'Sources: IGNCA, Kolam: Ritualistic Threshold Drawings of Tamil Nadu; Vijaya Nagarajan, Feeding a Thousand Souls (2018). Artwork drawn for this project.',
   discoverBtn: 'See how a kolam is built →',
   exploreDots: 'Set out the dots',
   exploreLine: (i, n) => n > 1 ? `Line ${i} of ${n}` : 'The line',
@@ -292,11 +293,11 @@ export const COPY = {
   exploreSymText: 'Draw one quarter and turn it: the same shape repeats four times around the centre. That’s why, in Level 1, you draw one quarter of each line and the other three appear.',
   exploreNext: 'Next →', exploreBack: '← Back', exploreGo: 'Now draw it yourself →', exploreSkip: 'skip',
   reflectRule: 'The rule you followed: every dot encircled, every line closed.',
-  reflectYours: 'Yours', reflectReal: 'The real one',
+  reflectYours: 'Yours', reflectReal: 'The traditional one',
   reflectSources: 'Sources: IGNCA; Nagarajan (2018); Journal of Mathematics and the Arts (2024).',
   revealTitleReal: 'You drew a real kolam.',
   revealBodyReal: (k) => `This is the heart of a traditional lotus kolam: ${k} lines woven around 13 dots. You finished at the centre, where the flower goes.`,
-  revealPhotoCap: 'The kolam you just learned. The lotuses and corner loops are drawn around the knot afterwards.',
+  revealPhotoCap: 'The kolam you just learned.',
   revealFree: 'Make your own →',
   revealLearn: 'Menu',
   revealTitleMany: 'You drew a kolam!',
@@ -307,6 +308,6 @@ export const COPY = {
     'In a sikku (“knot”) kolam, a single line weaves around a grid of dots — pulli — and returns to where it began, never touching a dot.',
     'They aren’t meant to last: walked over and worn away through the day, then drawn again the next morning.',
   ],
-  revealNote: 'This is a playful digital interpretation. Humming is our invention, not part of traditional kolam practice.',
+  revealNote: 'This is a playful digital interpretation. Drawing in the air is this project’s addition, not part of the tradition.',
   revealClose: 'Keep drawing',
 };

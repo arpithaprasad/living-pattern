@@ -555,7 +555,7 @@ export class Ritual {
     const top = bowls[0];
     ctx.globalAlpha = 0.85; ctx.fillStyle = '#f4ede0'; ctx.textAlign = 'center';
     ctx.font = `600 ${Math.round(Math.max(17, view.unit * 0.22))}px Catamaran, sans-serif`;
-    ctx.fillText(this.phase === 'colour' ? 'pinch a colour' : 'rice flour · pinch to pick up', top.x, top.y - top.r * 1.4);
+    ctx.fillText(this.phase === 'colour' ? 'fist to take a colour' : 'rice flour · make a fist to take some', top.x, top.y - top.r * 1.4);
     ctx.restore();
   }
 

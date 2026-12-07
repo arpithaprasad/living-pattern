@@ -29,7 +29,7 @@ export const PATTERNS = [
       'A second line curls around the four corner dots.',
       'A small circle wraps the centre dot. In the photo, a flower is painted here afterwards.',
     ],
-    shape: 'diamond', photo: 'assets/lotus-kolam.jpg',
+    shape: 'diamond', photo: 'assets/tiles/kolam-sikku.jpg',
     state: [["5,4",1],["6,5",2],["5,6",1],["4,5",2]],
     // phrases follow the lines: outer (4+3 segments), middle (3+2), centre (1)
     segments: [4, 3, 3, 2, 1],
