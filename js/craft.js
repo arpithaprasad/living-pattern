@@ -141,11 +141,13 @@ export class Craft {
     // the bowl: fist over it (mouse: click it, or rest on it)
     if (c && (this.needsMaterial || this.phase === 'colour')) {
       let hit = null; for (const b of this.bowls()) if (near(c, [b.x, b.y]) < 0.1) hit = b;
-      this.bowlHover = hit && hit === this._lastBowl ? (this.bowlHover || 0) + dt : 0; this._lastBowl = hit;
-      const take = hit && (inp.grab || inp.click || (!inp.hand && this.bowlHover > 0.6) || (inp.hand && (inp.pose === 'fist' || inp.pose === 'bunch') && this.bowlHover > 0.25) || (inp.hand && this.bowlHover > 0.8));
-      this.bowlFill = hit ? Math.min(1, this.bowlHover / 0.8) : 0;
-      if (take && this.phase === 'colour') { if (!this.held || this.held.i !== hit.i) { this.held = hit.col; this.held.i = hit.i; this.emit({ type: 'pickup', colour: hit.col.name, grab: !!inp.grab }); } }
-      else if (take && this.supply < 0.95) { this.supply = 1; this.emit({ type: 'pickup', grab: !!inp.grab }); }
+      this.bowlHover = hit && this._lastBowl && hit.i === this._lastBowl.i ? (this.bowlHover || 0) + dt : 0; this._lastBowl = hit;
+      // touch the bowl: rest your hand on it for a moment (no fist needed)
+      const HOLD = inp.hand ? 0.35 : 0.45;
+      const take = hit && (inp.click || this.bowlHover > HOLD);
+      this.bowlFill = hit ? Math.min(1, this.bowlHover / HOLD) : 0;
+      if (take && this.phase === 'colour') { if (!this.held || this.held.i !== hit.i) { this.held = hit.col; this.held.i = hit.i; this.emit({ type: 'pickup', colour: hit.col.name }); } }
+      else if (take && this.supply < 0.95) { this.supply = 1; this.emit({ type: 'pickup' }); }
     }
     const P = this.phase;
     if (P === 'sweep' || P === 'plaster') this._prep(dt, c, inp);
@@ -219,7 +221,7 @@ export class Craft {
     if (!m) return;
     if (this.supply <= 0) { if (inp.pinchEnd || inp.click || this.dwell > 1.2) this.emit({ type: 'empty' }); return; }
     if (inp.pinchEnd || inp.click || this.dwell > 1.2) {
-      m.on = true; this.dwell = 0; this.supply = Math.max(0, this.supply - 0.08);
+      m.on = true; (this.dotHist ||= []).push(m); this.dwell = 0; this.supply = Math.max(0, this.supply - 0.08);
       this.emit({ type: 'dot', x: m.x, y: m.y, n: this.dots.filter(d => d.on).length, of: this.dots.length, how: inp.pinchEnd ? 'pinch' : inp.click ? 'click' : 'hold' });
       if (this.dots.every(d => d.on)) this._next();
     }
@@ -274,7 +276,7 @@ export class Craft {
     const k = this.art === 'kolam', P = this.phase, T = this.task;
     if (P === 'sweep') return { demo: 'sweep', title: 'Sweep the leaves away', sub: 'Open your hand flat and wave it across', prog: this.progress };
     if (P === 'plaster') return { demo: 'plaster', title: this.coats > 1 && this.coat > 0 ? 'Now the red ochre' : 'Plaster the wall', sub: 'Open hand, slow circles', prog: this.progress };
-    if (this.needsMaterial && this.supply <= 0) return { demo: k ? 'grab' : 'dip', title: k ? 'Take some rice flour' : 'Dip the stick in paste', sub: 'Make a fist over the bowl, or just hold your hand there', prog: this.phase === 'dots' ? this.progress : this.ti / this.tasks.length };
+    if (this.needsMaterial && this.supply <= 0) return { demo: 'grab', title: k ? 'Take some rice flour' : 'Dip the stick in paste', sub: 'Touch the bowl: rest your hand on it for a moment', prog: this.phase === 'dots' ? this.progress : this.ti / this.tasks.length };
     if (P === 'dots') return { demo: 'dot', title: 'Lay the dots', sub: 'Pinch over a mark, then open your fingers', count: [this.dots.filter(d => d.on).length, this.dots.length] };
     if (P === 'trace' && T) {
       if (T.kind === 'tap') return { demo: 'tap', title: 'Paint the shape', sub: 'Pinch over the outlined shape, then open', steps: [this.ti, this.tasks.length], warn: null };
@@ -283,12 +285,19 @@ export class Craft {
     if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
     if (P === 'colour') return this.held
       ? { demo: 'burst', title: 'Sprinkle the colour', sub: 'Bunch your fingertips over a shape, then fling them open', count: [this.regions.filter(r => r.col).length, this.regions.length] }
-      : { demo: 'grab', title: 'Take a colour', sub: 'Make a fist over a colour bowl, or hold your hand there', count: [this.regions.filter(r => r.col).length, this.regions.length] };
+      : { demo: 'grab', title: 'Take a colour', sub: 'Touch a colour bowl: rest your hand on it for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] };
     return { demo: null, title: '', sub: '' };
   }
   finishColour() { if (this.phase === 'colour') this._finishSoon = true; }   // handled in update, so the event isn't lost
 
+  get canUndo() {
+    if (this.phase === 'dots') return this.dotHist && this.dotHist.length > 0;
+    if (this.phase === 'trace') return this.ti > 0 || (this.task && this.task.kind === 'line' && this.task.k > 0);
+    if (this.phase === 'colour') return this.history.some(h => h && h.reg);
+    return false;
+  }
   undo() {
+    if (this.phase === 'dots') { const d = (this.dotHist || []).pop(); if (d) { d.on = false; this.emit({ type: 'undo' }); return true; } return false; }
     if (this.phase === 'trace') {
       const T = this.task;
       if (T && T.kind === 'line' && T.k > 0) { T.k = 0; this.emit({ type: 'undo' }); return true; }
@@ -417,7 +426,7 @@ export class Craft {
     if (this.needsMaterial || this.phase === 'colour') {
       const b = this.bowls()[0]; const [a, y] = W2S(r, b.x, b.y - (this.phase === 'colour' ? 0.11 : 0.1));
       g.save(); g.font = '600 14px Catamaran, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ecdcbc';
-      g.fillText(this.phase === 'colour' ? 'fist to take a colour' : this.art === 'warli' ? 'rice paste · fist to dip' : 'rice flour · fist to take', a, y); g.restore();
+      g.fillText(this.phase === 'colour' ? 'touch a colour' : this.art === 'warli' ? 'rice paste · touch to dip' : 'rice flour · touch to take', a, y); g.restore();
     }
   }
 

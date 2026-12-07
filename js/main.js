@@ -1317,7 +1317,7 @@ function craftFrame(now, dt, pointerFresh) {
   const inp = { hand, pose, mouseDown: !!S.mouseDown, grab: grab || (!hand && !!S.ritualClick), burst,
     pinchEnd: hand ? (!pinching && G.wasPinching) : false, click: !hand && !!S.ritualClick };
   G.wasPinching = pinching; S.ritualClick = false;
-  const pt = pointerFresh ? S.pointer : null;
+  const pt = (pointerFresh || (hand && !S.resting)) ? S.pointer : null;   // a hand held still still counts (resting on the bowl)
   const evs = W.update(dt, pt, view, inp);
   for (const e of evs) {
     if (e.type === 'coat' || e.type === 'prepped') {
@@ -1341,7 +1341,7 @@ function craftFrame(now, dt, pointerFresh) {
   G.sandHold = W.drawing ? 0.18 : Math.max(0, (G.sandHold || 0) - dt);   // flour sound only while a line is growing
   if (sand) sand.set(G.sandHold > 0 ? 0.06 : 0);
   if (W.t > 10 && Math.random() < dt / 30 && W.phase !== 'done') showFact();
-  $('btn-undo').hidden = !((W.phase === 'trace' && (W.ti > 0 || (W.task && W.task.k > 0))) || W.phase === 'colour');
+  { const ph = ['dots', 'trace', 'colour'].includes(W.phase), b = $('btn-undo'); b.hidden = !ph; b.disabled = !W.canUndo; $('guide-undo').hidden = !ph; }
   W.draw(ctx, view, now);
   if (pt) W.drawCursor(ctx, view, pt);
   if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm);

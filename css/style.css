@@ -444,3 +444,8 @@ button.dwelling { outline: 3px solid var(--marigold); outline-offset: 3px; }
 body[data-theme="warli"] .guide-fact { background: #6b2a18; }
 #guide { top: 160px; transform: none; max-height: calc(100vh - 190px); overflow: hidden; }
 @media (max-height: 760px) { .guide-demo { min-height: 110px; } .guide-demo .gd { width: 100px; } #guide-title { font-size: 26px; } }
+.guide-undo { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+button.floating.undo { font-size: 18px; padding: 12px 20px; }
+button.floating.undo small { display: block; font-size: 11px; letter-spacing: .12em; opacity: .7; }
+button.floating.undo:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.gd--grab .gd-hand { animation: gd-dip 1.6s ease-in-out infinite; }

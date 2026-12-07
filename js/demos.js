@@ -6,7 +6,7 @@ import { GLYPH } from './glyphs.js';
 const TRAIL = '<svg class="gd-trail" viewBox="0 0 100 100" aria-hidden="true"><path d="M18 70 C 30 30, 60 20, 82 46" /></svg>';
 const SPEC = {
   sweep:   { frames: ['sweep'], fx: '<i class="gd-leaf"></i><i class="gd-leaf"></i><i class="gd-leaf"></i>' },
-  grab:    { frames: ['sweep', 'fist'], fx: '<i class="gd-bowl"></i>' },
+  grab:    { frames: ['sweep'], fx: '<i class="gd-bowl"></i>' },   // touch the bowl: the open hand dips onto it
   dot:     { frames: ['pinch', 'drop'], fx: '<i class="gd-dot"></i>' },
   draw:    { frames: ['point'], fx: TRAIL },
   burst:   { frames: ['pinch', 'flick'], fx: '<i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i><i class="gd-spark"></i>' },
