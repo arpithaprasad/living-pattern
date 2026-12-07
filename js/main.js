@@ -27,7 +27,9 @@ import { TestLog } from './log.js';
 const log = new TestLog();
 import * as R from './render.js';
 // ?fresh: forget everything saved (progress, tutorials, warm-up, comfort zone) and start as a first-time visitor
-if (new URLSearchParams(location.search).has('fresh')) { try { Object.keys(localStorage).filter(k => k.startsWith('lp-')).forEach(k => localStorage.removeItem(k)); } catch {} history.replaceState(null, '', location.pathname); }
+// the live site (GitHub Pages) starts fresh in every new tab, so a demo always shows the whole journey; reloads keep progress
+const FRESH_TAB = (() => { try { if (location.hostname.endsWith('github.io') && !sessionStorage.getItem('lp-tab')) { sessionStorage.setItem('lp-tab', '1'); return true; } } catch {} return false; })();
+if (FRESH_TAB || new URLSearchParams(location.search).has('fresh')) { try { Object.keys(localStorage).filter(k => k.startsWith('lp-')).forEach(k => localStorage.removeItem(k)); } catch {} history.replaceState(null, '', location.pathname); }
 
 const q = new URLSearchParams(location.search);
 const CONFIG = {
