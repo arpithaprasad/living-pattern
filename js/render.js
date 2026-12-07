@@ -197,9 +197,9 @@ export function sprinkle(view, tip, rotations, c, amount) {
   }
   if (motes.length > 400) motes.splice(0, motes.length - 400);
 }
-export function sprinkleAt(x, y, amount) {
+export function sprinkleAt(x, y, amount, col = null) {
   if (Math.random() > amount) return;
-  motes.push({ x: x + (Math.random() - 0.5) * 6, y, vy: 0.4 + Math.random() * 0.8, vx: (Math.random() - 0.5) * 0.4, life: 1, size: 0.8 + Math.random() * 1.6 });
+  motes.push({ x: x + (Math.random() - 0.5) * 6, y, vy: 0.4 + Math.random() * 0.8, vx: (Math.random() - 0.5) * 0.4, life: 1, size: col ? 1.2 + Math.random() * 2 : 0.8 + Math.random() * 1.6, col });
 }
 export function drawMotes(ctx, dt) {
   ctx.save(); ctx.fillStyle = FLOUR;
@@ -207,7 +207,7 @@ export function drawMotes(ctx, dt) {
     const m = motes[i];
     m.x += m.vx; m.y += m.vy; m.life -= dt * 1.6;
     if (m.life <= 0) { motes.splice(i, 1); continue; }
-    ctx.globalAlpha = m.life * 0.8;
+    ctx.globalAlpha = m.life * 0.8; ctx.fillStyle = m.col || FLOUR;
     ctx.fillRect(m.x, m.y, m.size, m.size);
   }
   ctx.restore();

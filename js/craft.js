@@ -43,10 +43,18 @@ function indexMap(design) {
   };
   return e;
 }
-export const COLOURS = [
-  { name: 'kumkum red', c: '#c22f66' }, { name: 'turmeric', c: '#f2c94c' },
-  { name: 'marigold', c: '#f0a830' }, { name: 'leaf green', c: '#5e9e4f' },
+export const COLOURS = [   // the powder colours from the first versions
+  { name: 'kumkum pink', c: '#cf3f74' }, { name: 'kaavi red', c: '#b8402f' }, { name: 'saffron', c: '#e2752a' },
+  { name: 'turmeric', c: '#e7b52c' }, { name: 'leaf green', c: '#5e9e4f' }, { name: 'indigo', c: '#5b4ea8' },
 ];
+// powder grain, laid over poured colour so it reads as coloured powder, not paint
+let GRAIN = null;
+function grain(g) {
+  if (GRAIN || typeof document === 'undefined') return GRAIN;
+  const c = Object.assign(document.createElement('canvas'), { width: 96, height: 96 }), x = c.getContext('2d');
+  for (let i = 0; i < 1400; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.45)'; x.fillRect(Math.random() * 96, Math.random() * 96, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5); }
+  return (GRAIN = g.createPattern(c, 'repeat'));
+}
 
 let DESIGNS = null;
 export async function loadDesigns() {
@@ -113,9 +121,9 @@ export class Craft {
     for (let i = 0; i < 16; i++) this.debris.push(item('leaf'));
     for (let i = 0; i < 220; i++) this.debris.push(item('dust'));
     this.debrisTotal = this.debris.length; this.vel = [0, 0];
-    this.phases = [spec.prep, spec.dots === true && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
+    this.phases = [spec.prep, spec.prep === 'sweep' ? 'water' : null, spec.dots === true && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
-    this.art_ = artImg(spec.design); this.idx = indexMap(spec.design); this.mask = null; this.layer = null; this.maskKey = '';
+    this.art_ = this.D.vector ? null : artImg(spec.design); this.idx = this.D.vector ? { ready: false } : indexMap(spec.design); this.mask = null; this.layer = null; this.maskKey = '';
   }
   emit(e) { this.events.push(e); }
   _next() { this.phase = this.phases[this.phases.indexOf(this.phase) + 1]; this.t = 0; this.emit({ type: 'phase', phase: this.phase }); }
@@ -129,7 +137,7 @@ export class Craft {
     return 1;
   }
   bowls() { // kolam colour: four bowls in a column beside the board
-    if (this.phase === 'colour') return COLOURS.map((c, i) => ({ x: 1.13, y: 0.2 + i * 0.2, col: c, i }));
+    if (this.phase === 'colour') return COLOURS.map((c, i) => ({ x: 1.13, y: 0.08 + i * 0.13, col: c, i })); // six bowls
     return [{ x: this.bowl[0], y: this.bowl[1], col: null, i: -1 }];
   }
 
@@ -140,7 +148,7 @@ export class Craft {
     const c = pt ? [(pt.x - r.x) / r.s, (pt.y - r.y) / r.s] : null; this.c = c;
     // the bowl: fist over it (mouse: click it, or rest on it)
     if (c && (this.needsMaterial || this.phase === 'colour')) {
-      let hit = null; for (const b of this.bowls()) if (near(c, [b.x, b.y]) < 0.1) hit = b;
+      let hit = null, hd = 0.09; for (const b of this.bowls()) { const q = near(c, [b.x, b.y]); if (q < hd) { hd = q; hit = b; } }
       this.bowlHover = hit && this._lastBowl && hit.i === this._lastBowl.i ? (this.bowlHover || 0) + dt : 0; this._lastBowl = hit;
       // touch the bowl: rest your hand on it for a moment (no fist needed)
       const HOLD = inp.hand ? 0.35 : 0.45;
@@ -153,6 +161,7 @@ export class Craft {
     if (P === 'sweep' || P === 'plaster') this._prep(dt, c, inp);
     else if (P === 'dots') this._dots(dt, c, inp);
     else if (P === 'trace') this._trace(dt, c, inp);
+    else if (P === 'water') { if (this.t > 2.6) this._next(); }
     else if (P === 'details') { this.detailT += dt; if (this.detailT > 1.8) this._next(); }
     else if (P === 'colour') this._colour(dt, c, inp);
     return this.events;
@@ -180,7 +189,7 @@ export class Craft {
       const fr = Math.exp(-(d.kind === 'leaf' ? 3.2 : 4.5) * dt); d.vx *= fr; d.vy *= fr; d.spin *= Math.exp(-3 * dt);
       if (Math.hypot(d.x - 0.5, d.y - 0.5) > 0.6 || d.x < -0.02 || d.y < -0.02 || d.x > 1.02 || d.y > 1.02) { d.alpha -= dt * 2.5; if (d.alpha <= 0) d.gone = true; }
     }
-    this.prepping = touched > 0;
+    this.prepping = touched > 0; this.sweepSpeed = touched > 0 ? speed : 0;
     const left = this.debris.filter(d => !d.gone);
     this._covered = (1 - left.length / this.debrisTotal) * 0.8;
     if (left.every(d => d.kind !== 'leaf') && left.length < this.debrisTotal * 0.12) {
@@ -265,18 +274,20 @@ export class Craft {
   _advance() { this.history.push(this.ti); this.ti++; if (this.ti >= this.tasks.length) this._next(); }
 
   _colour(dt, c, inp) {
+    this.pouring = false;
     if (!c) return;
-    let reg = null; for (const rg of this.regions) if (!rg.col && inside(c, rg.poly)) reg = rg;
-    if (!reg) for (const rg of this.regions) if (!rg.col && rg.copies.some(p => inside(c, p))) reg = rg;
+    let reg = null; for (const rg of this.regions) if (inside(c, rg.poly) || rg.copies.some(p => inside(c, p))) reg = rg;
     this.target = reg;
-    if (!this.held || !reg) { this.fillT = 0; this.fillProg = 0; this._fillReg = null; return; }
-    // hold your finger over a shape and the colour pours in (a pinch or a fling also works)
-    if (reg !== this._fillReg) { this._fillReg = reg; this.fillT = 0; }
-    this.fillT = (this.fillT || 0) + dt; this.fillAt = c;
-    this.fillProg = Math.min(1, this.fillT / 0.8);
-    if (inp.burst || inp.pinchEnd || inp.click || this.fillT >= 0.8) {
-      this.fillT = 0; this.fillProg = 0; this._fillReg = null;
-      reg.col = this.held.c; this.history.push({ reg }); this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
+    if (!this.held || !reg) return;
+    if (reg.col === this.held.c) return;                       // already this colour
+    // hold your finger over a shape and the powder pours in, spreading from its middle (a pinch or click pours it all)
+    if (reg.pcol !== this.held.c) { reg.under = reg.col; reg.pcol = this.held.c; reg.amt = 0; }
+    reg.amt = Math.min(1, (reg.amt || 0) + dt / 1.1);
+    if (inp.burst || inp.pinchEnd || inp.click) reg.amt = 1;
+    this.pouring = true; this.drawing = true; this.pourCol = this.held.c;
+    if (reg.amt >= 1) {
+      this.history.push({ reg, prev: reg.col }); reg.col = this.held.c;
+      this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
     }
   }
   // what the side panel shows: gesture animation, one instruction, a detail line, and progress
@@ -290,9 +301,10 @@ export class Craft {
       if (T.kind === 'tap') return { demo: 'tap', title: 'Paint the shape', sub: 'Pinch over the outlined shape, then open', steps: [this.ti, this.tasks.length], warn: null };
       return { demo: k ? 'draw' : 'stick', title: 'Follow the dotted line', sub: this.farFrom ? null : sym ? 'Point and trace it: symmetry draws the rest' : 'Point and trace it, every line by hand', warn: this.farFrom ? 'Bring your finger back to the end of your line' : null, steps: [this.ti, this.tasks.length] };
     }
+    if (P === 'water') return { demo: null, title: 'Sprinkling water', sub: 'so the rice flour holds', prog: Math.min(1, this.t / 2.6) };
     if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
     if (P === 'colour') return this.held
-      ? { demo: 'tap', title: 'Pour the colour in', sub: 'Point at an outlined shape and hold still for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] }
+      ? { demo: 'tap', title: 'Pour the colour in', sub: 'Point at an outlined shape and hold: the powder spreads in', count: [this.regions.filter(r => r.col).length, this.regions.length] }
       : { demo: 'grab', title: 'Take a colour', sub: 'Touch a colour bowl: rest your hand on it for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] };
     return { demo: null, title: '', sub: '' };
   }
@@ -311,7 +323,7 @@ export class Craft {
       if (T && T.kind === 'line' && T.k > 0) { T.k = 0; T.tgt = null; this.emit({ type: 'undo' }); return true; }
       if (this.ti > 0) { this.ti--; const P = this.tasks[this.ti]; if (P.kind === 'line') { P.k = 0; P.tgt = null; } else P.done = false; this.emit({ type: 'undo' }); return true; }
     }
-    if (this.phase === 'colour') { const h = this.history.pop(); if (h && h.reg) { h.reg.col = null; this.emit({ type: 'undo' }); return true; } }
+    if (this.phase === 'colour') { const h = this.history.pop(); if (h && h.reg) { h.reg.col = h.prev || null; h.reg.pcol = h.reg.col; h.reg.amt = h.reg.col ? 1 : 0; this.emit({ type: 'undo' }); return true; } }
     return false;
   }
 
@@ -333,6 +345,22 @@ export class Craft {
         g.restore();
       }
     }
+    if (this.art === 'kolam' && this.spec.prep === 'sweep' && this.phase !== 'sweep') {
+      const wet = this.phase === 'water' ? Math.min(1, this.t / 1.8) : 1;
+      g.save(); g.globalAlpha = 0.22 * wet; g.fillStyle = '#000'; g.fillRect(r.x, r.y, r.s, r.s); g.restore();
+    }
+    if (this.phase === 'water') {
+      g.save(); g.beginPath(); g.rect(r.x, r.y, r.s, r.s); g.clip();
+      for (let i = 0; i < 22; i++) {
+        const ph = (this.t * 1.2 + i / 22) % 1, a = i * 2.39, d = 0.06 + ((i * 0.618) % 1) * 0.4;
+        const [x, y] = W2S(r, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d);
+        const fade = (1 - ph) * 0.6 * (1 - Math.max(0, this.t - 2) / 0.6);
+        g.globalAlpha = Math.max(0, fade); g.strokeStyle = '#a9c2d4'; g.lineWidth = 1.6;
+        g.beginPath(); g.arc(x, y, r.s * (0.004 + ph * 0.035), 0, 7); g.stroke();
+        if (ph < 0.15) { g.fillStyle = '#cfe0ea'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+      }
+      g.restore();
+    }
     if (this.phase === 'sweep') for (const d of this.debris) {   // leaves and dust, as in the first sweep
       if (d.gone) continue;
       const [x, y] = W2S(r, d.x, d.y); g.save(); g.globalAlpha = Math.max(0, d.alpha);
@@ -353,7 +381,20 @@ export class Craft {
       g.restore();
     }
     // colour sits under the lines
-    for (const rg of this.regions) if (rg.col) { fillPoly(g, r, rg.poly, rg.col, 0.9); for (const cp of rg.copies) fillPoly(g, r, cp, rg.col, 0.9); }
+    for (const rg of this.regions) {
+      if (!rg.col && !(rg.amt > 0)) continue;
+      for (const poly of [rg.poly, ...rg.copies]) {
+        const [mx, my] = cen(poly);
+        let far = 0; for (const p of poly) far = Math.max(far, near(p, [mx, my]));
+        g.save(); pathOf(g, r, poly); g.closePath(); g.clip();
+        if (rg.under) { g.globalAlpha = 0.92; g.fillStyle = rg.under; g.fillRect(r.x, r.y, r.s, r.s); }
+        const k = rg.pcol && rg.amt < 1 ? rg.amt : 1, col = rg.pcol && rg.amt < 1 ? rg.pcol : rg.col;
+        const [a, b] = W2S(r, mx, my), rad = far * r.s * 1.05 * Math.sqrt(k);
+        g.globalAlpha = 0.92; g.fillStyle = col; g.beginPath(); g.arc(a, b, rad, 0, 7); g.fill();
+        const gr = grain(g); if (gr) { g.globalAlpha = 0.28; g.fillStyle = gr; g.beginPath(); g.arc(a, b, rad, 0, 7); g.fill(); }
+        g.restore();
+      }
+    }
     // dots
     for (const d of this.dots) {
       const all = [[d.x, d.y], ...d.copies];
@@ -397,7 +438,7 @@ export class Craft {
         if (T.kind === 'tap') { if (T.done) { fillPoly(g, r, T.poly, A.line); for (const cp of T.copies) fillPoly(g, r, cp, A.line, 0.92); } continue; }
         if (T.k < 2) continue;
         const f = T.k / T.pts.length;
-        line(g, r, T.pts.slice(0, T.k), A.line, w);
+        line(g, r, T.pts.slice(0, T.k), A.line, w, 1, !this.D.vector);
         for (const cp of T.copies) line(g, r, cp.slice(0, Math.max(2, Math.round(cp.length * f))), A.line, w, 0.92);
       }
     }
@@ -421,14 +462,14 @@ export class Craft {
         g.save(); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = DASH; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); pathOf(g, r, T.poly); g.closePath(); g.stroke(); g.restore();
       }
     }
-    if (this.phase === 'colour' && this.target && this.held && this.fillProg > 0) {
+    if (false) {
       const [a, b] = W2S(r, this.fillAt[0], this.fillAt[1]);
       g.save(); g.lineWidth = 5; g.strokeStyle = this.held.c; g.globalAlpha = 0.95; g.beginPath(); g.arc(a, b, 18, -Math.PI / 2, -Math.PI / 2 + this.fillProg * Math.PI * 2); g.stroke(); g.restore();
     }
     if (this.phase === 'colour') for (const rg of this.regions) if (!rg.col) { g.save(); g.setLineDash([3, 5]); g.strokeStyle = '#f0a830'; g.globalAlpha = rg === this.target ? 0.9 : 0.3; g.lineWidth = 2; pathOf(g, r, rg.poly); g.closePath(); g.stroke(); g.restore(); }
     // bowls
     if (this.needsMaterial || this.phase === 'colour') for (const b of this.bowls()) {
-      const [a, y] = W2S(r, b.x, b.y), R = r.s * 0.055;
+      const [a, y] = W2S(r, b.x, b.y), R = r.s * (this.phase === 'colour' ? 0.045 : 0.055);
       g.save(); g.fillStyle = '#3a241a'; g.beginPath(); g.ellipse(a, y, R, R * 0.6, 0, 0, 7); g.fill();
       g.fillStyle = b.col ? b.col.c : A.line; g.beginPath(); g.ellipse(a, y - R * 0.12, R * 0.8, R * 0.4, 0, 0, 7); g.fill();
       if (this.held && b.col && this.held.i === b.i) { g.strokeStyle = '#f3eee3'; g.lineWidth = 3; g.beginPath(); g.ellipse(a, y, R * 1.15, R * 0.75, 0, 0, 7); g.stroke(); }

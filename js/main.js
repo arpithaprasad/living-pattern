@@ -1330,6 +1330,7 @@ function craftFrame(now, dt, pointerFresh) {
       if (e.phase === 'trace' && S.pointerSource === 'hand') setTimeout(() => coach(W.task && W.task.kind === 'tap' ? 'tap' : 'draw'), 400);
       if (e.phase === 'colour') { $('colour-done').hidden = false; $('colour-done').textContent = COPY.craft.colourDone; if (S.pointerSource === 'hand') coach('burst'); }
       if (e.phase === 'done') craftFinished();
+      if (e.phase === 'water' && melody) [0, 350, 700, 1100].forEach((d, i) => setTimeout(() => melody.play([[[4, 6, 7, 5][i], 0.25]]), d));   // drops
     }
     if (e.type === 'pickup') { log.count('pickups'); if (e.grab) log.count('grabs'); G.wTook = true; if (melody) melody.play([[2, 0.25]]); }
     if (e.type === 'empty') log.count('flour_empty');
@@ -1339,11 +1340,14 @@ function craftFrame(now, dt, pointerFresh) {
     if (e.type === 'burst') { log.count('bursts'); if (melody) melody.play([[5, 0.3]]); }
     if (e.type === 'undo') { log.count('undos'); say(COPY.undone, 1500); }
   }
-  G.sandHold = W.drawing ? 0.18 : Math.max(0, (G.sandHold || 0) - dt);   // flour sound only while a line is growing
-  if (sand) sand.set(G.sandHold > 0 ? 0.06 : 0);
+  G.sandHold = W.drawing ? 0.18 : Math.max(0, (G.sandHold || 0) - dt);   // flour sound only while a line is growing or powder pours
+  const sweepLvl = W.phase === 'sweep' && W.sweepSpeed ? Math.min(0.16, 0.03 + W.sweepSpeed * 0.06) : 0;   // the broom's swish
+  if (sand) sand.set(sweepLvl || (G.sandHold > 0 ? (W.phase === 'colour' ? 0.1 : 0.06) : 0));
+  if (W.pouring && pt) for (let i = 0; i < 3; i++) R.sprinkleAt(pt.x + (Math.random() - 0.5) * 16, pt.y + 6, 1, W.pourCol);
   if (W.t > 10 && Math.random() < dt / 30 && W.phase !== 'done') showFact();
   { const ph = ['dots', 'trace', 'colour'].includes(W.phase), b = $('btn-undo'); b.hidden = !ph; b.disabled = !W.canUndo; $('guide-undo').hidden = !ph; }
   W.draw(ctx, view, now);
+  R.drawMotes(ctx, dt);
   if (pt) W.drawCursor(ctx, view, pt);
   if (S.hasVideo) R.drawPip(ctx, view, video, S.fingerNorm);
   setPrompt('');
