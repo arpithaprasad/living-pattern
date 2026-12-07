@@ -20,7 +20,7 @@ export const COPY = {
   placeLabel: 'next line starts here',
   placed: 'there ✓',
   praise: ['lovely ✓', 'nice ✓', 'yes ✓', 'beautiful ✓'],
-  undone: 'undone ↶',
+  undone: 'undone ↺',
   coach: {
     sweep: ['Sweep', 'open your hand flat and wave it across'],
     grab: ['Touch the bowl', 'rest your hand on it for a moment'],

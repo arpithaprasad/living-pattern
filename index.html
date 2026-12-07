@@ -16,11 +16,11 @@
 
   <div id="controls">
     <button id="btn-home" title="back (Esc): levels, then the map" aria-label="Back">⌂</button>
-    <button id="btn-drone" title="sound on / off" aria-label="Sound on or off">♪</button>
-    <button id="btn-reset" title="fresh start" aria-label="Reset pattern">↺</button>
+    <button id="btn-drone" hidden title="sound on / off" aria-label="Sound on or off">♪</button>
+    <button id="btn-reset" hidden title="fresh start" aria-label="Reset pattern">↺</button>
     <button id="btn-calib" title="recalibrate (or hold ✌ for a second)" aria-label="Recalibrate your comfort zone">⟲</button>
-      <button id="btn-help" title="warm up your hands" aria-label="Gesture warm-up">✋</button>
-    <button id="btn-info" title="about this art" aria-label="About this art form">?</button>
+      <button id="btn-help" hidden title="warm up your hands" aria-label="Gesture warm-up">✋</button>
+    <button id="btn-info" hidden title="about this art" aria-label="About this art form">?</button>
   </div>
 
   <div id="meter" aria-hidden="true">
@@ -52,7 +52,7 @@
     <h2 id="guide-title"></h2>
     <p id="guide-sub"></p>
     <div class="guide-prog" id="guide-prog"></div>
-    <p class="guide-undo" id="guide-undo" hidden>↶ Made a mistake? <b>Wave your hand to the left</b> or tap Undo.</p>
+    <p class="guide-undo" id="guide-undo" hidden>↺ Made a mistake? <b>Wave your hand to the left</b> or tap Undo.</p>
     <div class="guide-fact">
       <span class="kicker">Did you know?</span>
       <p id="guide-fact"></p>
@@ -180,7 +180,7 @@
     </div>
   </section>
 
-  <button id="btn-undo" class="floating undo" hidden title="undo (or wave your open hand to the left, or press Z)">↶ Undo <small>wave left</small></button>
+  <button id="btn-undo" class="floating undo" hidden title="undo (or wave your open hand to the left, or press Z)">↺ Undo <small>wave left</small></button>
   <button id="colour-done" class="floating" hidden></button>
 
   <div id="handcursor" aria-hidden="true"></div>

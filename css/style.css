@@ -462,3 +462,4 @@ button.floating.undo:disabled { opacity: .45; cursor: default; box-shadow: none;
 .gd-fall:nth-child(4) { background: var(--leaf); left: 24%; animation-delay: .84s; }
 .gd-fall:nth-child(5) { background: var(--kumkum); left: 21%; animation-delay: 1.12s; }
 @keyframes gd-fall { 0% { opacity: 0; transform: none; } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(46px); } }
+button[hidden] { display: none !important; }
