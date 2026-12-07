@@ -14,6 +14,7 @@ const SPEC = {
   plaster: { frames: ['plaster'], fx: '<i class="gd-wash"></i>' },
   dip:     { frames: ['dip'], fx: '' },
   stick:   { frames: ['stick'], fx: TRAIL },
+  pour:    { frames: ['point'], fx: '<i class="gd-fall"></i><i class="gd-fall"></i><i class="gd-fall"></i><i class="gd-fall"></i><i class="gd-fall"></i>' },
   tap:     { frames: ['tap'], fx: '<i class="gd-dot"></i>' },
 };
 

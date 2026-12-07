@@ -279,7 +279,10 @@ export class Craft {
     let reg = null; for (const rg of this.regions) if (inside(c, rg.poly) || rg.copies.some(p => inside(c, p))) reg = rg;
     this.target = reg;
     if (!this.held || !reg) return;
-    if (reg.col === this.held.c) return;                       // already this colour
+    if (reg.col === this.held.c) return;
+    // only a pointing finger pours; an open palm holds the powder back
+    this.palmOpen = inp.hand && inp.pose !== 'point';
+    if (this.palmOpen) return;                       // already this colour
     // hold your finger over a shape and the powder pours in, spreading from its middle (a pinch or click pours it all)
     if (reg.pcol !== this.held.c) { reg.under = reg.col; reg.pcol = this.held.c; reg.amt = 0; }
     reg.amt = Math.min(1, (reg.amt || 0) + dt / 1.1);
@@ -304,7 +307,7 @@ export class Craft {
     if (P === 'water') return { demo: null, title: 'Sprinkling water', sub: 'so the rice flour holds', prog: Math.min(1, this.t / 2.6) };
     if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
     if (P === 'colour') return this.held
-      ? { demo: 'tap', title: 'Pour the colour in', sub: 'Point at an outlined shape and hold: the powder spreads in', count: [this.regions.filter(r => r.col).length, this.regions.length] }
+      ? { demo: 'pour', title: 'Pour the colour in', sub: 'Point one finger at a shape and hold. Open your palm to stop the powder falling', count: [this.regions.filter(r => r.col).length, this.regions.length] }
       : { demo: 'grab', title: 'Take a colour', sub: 'Touch a colour bowl: rest your hand on it for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] };
     return { demo: null, title: '', sub: '' };
   }

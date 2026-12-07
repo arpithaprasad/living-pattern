@@ -105,7 +105,8 @@ export class Tutorial {
   }
 
   // a swipe event from the hand tracker counts as a sweep straight away
-  swiped() { if (this.active && STEPS[this.step] && STEPS[this.step].key === 'sweep') this.pass(); }
+  swiped(dir = 0) { const k = this.active && STEPS[this.step] && STEPS[this.step].key; if (k === 'sweep' || (k === 'undo' && dir <= 0)) this.pass(); }
+  undoKey() { if (this.active && STEPS[this.step] && STEPS[this.step].key === 'undo') this.pass(); }
 
   // every frame. inp: { hand, cursor:{x,y} 0..1 of the screen, pinching, open, rubbing, mouseDown }
   update(dt, now, inp) {
@@ -132,10 +133,13 @@ export class Tutorial {
     } else if (s.key === 'draw') {
       // point while the hand moves: the flour trails behind
       if (hand ? inp.pose === 'point' : inp.mouseDown) gain = moved / 0.4;
-    } else if (s.key === 'burst') {
-      // bunched fingertips flung open, twice
-      if (hand && inp.bursts !== this.lastBursts) { if (this.lastBursts !== undefined) this.drops++; this.lastBursts = inp.bursts; }
-      this.prog = this.drops / 2;
+    } else if (s.key === 'pour') {
+      // a pointing finger held still: the powder pours
+      if (hand ? inp.pose === 'point' : !!c) gain = moved < 0.012 ? dt / 1.0 : 0;
+      else this.prog = Math.max(0, this.prog - dt);
+    } else if (s.key === 'undo') {
+      // the hand tracker's leftward wave calls swiped(); with a mouse, Z
+      gain = 0;
     }
     if (s.key !== 'dot' && s.key !== 'burst') this.prog = Math.min(1, this.prog + gain);
     this.tiles[this.step].querySelector('.lp-gesture__bar span').style.width = `${Math.round(this.prog * 100)}%`;

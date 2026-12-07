@@ -1094,6 +1094,7 @@ $('tutorial').addEventListener('pointerdown', (e) => { if (!e.target.closest('bu
 window.addEventListener('pointerup', () => { if (S.mouseDown && tutorial.active) tutorial.mouseUp(); S.mouseDown = false; });
 canvas.addEventListener('pointerleave', () => { S.mouseDown = false; });
 window.addEventListener('keydown', (e) => {
+  if ((e.key === 'z' || e.key === 'Z') && tutorial && tutorial.active) { tutorial.undoKey(); return; }
   if ((e.key === 'z' || e.key === 'Z') && TH && G.mode === 'ritual') { TH.undo(); return; }
   if ((e.key === 'z' || e.key === 'Z') && W && G.mode === 'craft') { W.undo(); return; }
   if (!S.started) return;
@@ -1267,7 +1268,7 @@ $('start-btn').onclick = async () => {
     const { Hands } = await import('./hands.js');
     const h = new Hands();
     await h.init();
-    h.onSwipe = (dir) => { log.count('swipes'); if (tutorial.active) return tutorial.swiped(); if (G.mode === 'ritual' && TH && dir < 0 && (TH.phase === 'free' || TH.phase === 'colour')) return TH.undo(); if (G.mode === 'craft') { if (W && dir < 0) W.undo(); return; } return G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
+    h.onSwipe = (dir) => { log.count('swipes'); if (tutorial.active) return tutorial.swiped(dir); if (G.mode === 'ritual' && TH && dir < 0 && (TH.phase === 'free' || TH.phase === 'colour')) return TH.undo(); if (G.mode === 'craft') { if (W && dir < 0) W.undo(); return; } return G.mode === 'colour' ? cycleColour(dir) : sweep(dir); };
     hands = h;
     log.set('hand_tracking', 'ok');
     tutorial.handsReady = true;
@@ -1710,3 +1711,4 @@ function frame(now) {
 
 layout();
 requestAnimationFrame(frame);
+if (window.__lp) Object.assign(window.__lp, { startWalk, walkGo, tutorial });   // debug only

@@ -454,3 +454,11 @@ button.floating.undo:disabled { opacity: .45; cursor: default; box-shadow: none;
 #calib-v-glyph svg { width: 44px; height: 44px; }
 #colour-done { bottom: 112px; }
 #wreveal .compare.solo { grid-template-columns: 1fr; max-width: 340px; margin-inline: auto; }
+
+/* pour: coloured powder falls from the pointing fingertip */
+.gd-fall { position: absolute; width: 6px; height: 6px; border-radius: 50%; left: 22%; top: 46%; background: var(--kumkum); opacity: 0; animation: gd-fall 1.4s ease-in infinite; }
+.gd-fall:nth-child(2) { background: var(--turmeric); left: 25%; animation-delay: .28s; }
+.gd-fall:nth-child(3) { background: var(--marigold); left: 19%; animation-delay: .56s; }
+.gd-fall:nth-child(4) { background: var(--leaf); left: 24%; animation-delay: .84s; }
+.gd-fall:nth-child(5) { background: var(--kumkum); left: 21%; animation-delay: 1.12s; }
+@keyframes gd-fall { 0% { opacity: 0; transform: none; } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(46px); } }

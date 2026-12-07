@@ -8,6 +8,9 @@
 
 // the plastered wall, textured, with a painted border (same art as the Level 1 tile)
 const WALL = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'assets/tiles/warli-wall.jpg' }) : null;
+// the module's own designs, so the walkthrough shows exactly what you'll paint
+let DZ = null; if (typeof fetch !== 'undefined') fetch('assets/designs.json').then(r => r.json()).then(d => { DZ = d; }).catch(() => {});
+const CIRCLE_ART = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'assets/art/circle.png' }) : null;
 const PASTE = '#f1e9d6', GERU = '#8a3a22', EARTH = '#6e4a30', RAW = '#5a3d2a';
 
 // ---------- shapes ----------
@@ -320,25 +323,24 @@ export function drawWalk(g, view, step, t) {
     const tri = poly([[0.5, 0.38], [0.61, 0.6], [0.39, 0.6], [0.5, 0.38]]); stroke(g, r, tri.slice(0, Math.ceil(tri.length * k2)), w * 1.4);
     const sq = poly([[0.68, 0.39], [0.89, 0.39], [0.89, 0.6], [0.68, 0.6], [0.68, 0.39]]); stroke(g, r, sq.slice(0, Math.ceil(sq.length * k3)), w * 1.4);
   }
-  if (step === 3) {
-    const parts = figureParts(0.5, 0.5, 0.95, 1), total = parts.length;
-    parts.forEach((p, i) => {
-      const k = ease(t * 1.2 - i * 0.7); if (k <= 0) return;
-      stroke(g, r, p.pts.slice(0, Math.ceil(p.pts.length * k)), w * 1.4);
-      if (p.pts2) stroke(g, r, p.pts2.slice(0, Math.ceil(p.pts2.length * k)), w * 1.4);
-    });
-    if (t * 1.2 > total * 0.7 + 1) drawFigure(g, r, 0.5, 0.5, 0.95, 1, w * 1.4);
-  }
-  if (step === 4) {
-    tarpaPlayer(g, r, w);
-    const sp = spiral(), n = Math.floor(Math.min(1, t / 4) * sp.length / 17);
-    let prev = null;
-    const Hd = (q) => [[q.x - 0.34 * q.s, q.y + 0.02 * q.s], [q.x + 0.34 * q.s, q.y + 0.02 * q.s]];
-    for (let i = 1; i <= n; i++) {
-      const [x, y] = sp[Math.min(sp.length - 1, i * 17)], d = { x, y: y - 0.02, s: 0.06 + Math.hypot(x - 0.5, y - 0.53) * 0.11 };
-      drawFigure(g, r, d.x, d.y, d.s, 1, w * 0.8);
-      if (prev) { let best = null, bd = 9; for (const a of Hd(prev)) for (const b of Hd(d)) { const dd = Math.hypot(a[0] - b[0], a[1] - b[1]); if (dd < bd) { bd = dd; best = [a, b]; } } stroke(g, r, best, w * 0.7); }
-      prev = d;
+  if (step === 3 && DZ && DZ.dancer) {   // the Level 1 dancer: dab the shapes, then the limbs
+    const d = DZ.dancer, S = 0.62, m = ([x, y]) => [0.5 + (x - 0.5) * S, 0.54 + (y - 0.5) * S];
+    const W2 = (p) => [r.x + p[0] * r.s, r.y + p[1] * r.s];
+    let i = 0;
+    for (const tp of d.taps) {
+      const k = ease(t * 1.4 - i * 0.6); i++; if (k <= 0) continue;
+      g.save(); g.globalAlpha = k; g.fillStyle = PASTE; g.beginPath(); tp.poly.map(m).map(W2).forEach(([a, b], j) => j ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.fill(); g.restore();
     }
+    for (const st of d.strokes) {
+      const k = ease(t * 1.4 - i * 0.6); i++; if (k <= 0) continue;
+      const pts = st.pts.map(m), n = Math.max(2, Math.ceil(pts.length * k));
+      g.save(); g.strokeStyle = PASTE; g.lineWidth = Math.max(3, d.w * S * r.s); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); pts.slice(0, n).map(W2).forEach(([a, b], j) => j ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); g.restore();
+    }
+  }
+  if (step === 4 && CIRCLE_ART && CIRCLE_ART.complete && CIRCLE_ART.naturalWidth) {   // the Level 2 circle dance, joining hands all the way round
+    const k = ease(t / 3.5), cx = r.x + r.s / 2, cy = r.y + r.s / 2;
+    g.save(); g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r.s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.closePath(); g.clip();
+    g.drawImage(CIRCLE_ART, r.x, r.y, r.s, r.s); g.restore();
   }
 }
