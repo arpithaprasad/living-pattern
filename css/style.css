@@ -449,3 +449,6 @@ button.floating.undo { font-size: 18px; padding: 12px 20px; }
 button.floating.undo small { display: block; font-size: 11px; letter-spacing: .12em; opacity: .7; }
 button.floating.undo:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .gd--grab .gd-hand { animation: gd-dip 1.6s ease-in-out infinite; }
+.calib-v { display: flex; align-items: center; gap: 10px; margin: var(--space-2) 0 0; font-size: 15px; color: var(--ink-muted); }
+#calib-v-glyph { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--theme-panel); display: grid; place-items: center; }
+#calib-v-glyph svg { width: 44px; height: 44px; }

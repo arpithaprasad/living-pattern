@@ -1141,6 +1141,7 @@ function goHome(quiet = false) {
 $('btn-home').onclick = goHome;
 $('btn-reset').onclick = () => { if (S.started) { hideReveal(); if (engine.started) sweep(1); else showPicker(); } };
 { const ch = document.querySelector('.calib-hand'); if (ch) ch.innerHTML = GLYPH.point; }
+{ const cv = $('calib-v-glyph'); if (cv) cv.innerHTML = GLYPH.v; }
 // coach card: the first time a gesture is needed, show it looping for a few seconds
 const coached = new Set();
 let coachTimer = 0;
