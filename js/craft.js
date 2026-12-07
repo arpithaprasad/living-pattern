@@ -1,0 +1,356 @@
+// craft.js — one drawing engine for every art, built around Arpitha's vector designs.
+// A design (assets/designs.json, extracted from the Figma vectors) gives:
+//   strokes  centre-lines to trace, each with its symmetry copies
+//   taps     solid shapes to dab (Warli heads and bodies), with copies
+//   dots     the pulli to lay (kolam), with copies
+//   regions  closed shapes to sprinkle colour into (festival kolam)
+//   details  short decorative lines that draw themselves at the end
+// Phases: prep (sweep | plaster) → dots → trace → details → colour → done.
+// Gestures (same everywhere): open palm prepares the ground, fist takes from the
+// bowl, pinch-then-open drops a dot or a dab, point draws, bunch-then-fling sprinkles.
+import { wallRect } from './warli.js';
+
+const W2S = (r, x, y) => [r.x + x * r.s, r.y + y * r.s];
+const ART = {
+  kolam: { line: '#f3eee3', ground: '#1c1917', edge: '#3a302a', material: 'flour' },
+  warli: { line: '#f1e9d6', ground: '#5a3d2a', edge: '#3a241a', material: 'paste' },
+};
+const img = (src) => typeof Image !== 'undefined' ? Object.assign(new Image(), { src }) : null;
+const WALL = img('assets/tiles/warli-wall.jpg'), WALL_PLAIN = img('assets/tiles/warli-wall-plain.jpg');   // the panel brings its own border
+export const COLOURS = [
+  { name: 'kumkum red', c: '#c22f66' }, { name: 'turmeric', c: '#f2c94c' },
+  { name: 'marigold', c: '#f0a830' }, { name: 'leaf green', c: '#5e9e4f' },
+];
+
+let DESIGNS = null;
+export async function loadDesigns() {
+  if (!DESIGNS) DESIGNS = await (await fetch('assets/designs.json')).json();
+  return DESIGNS;
+}
+export const designs = () => DESIGNS;
+
+// a grainy board texture, made once per art
+const TEX = {};
+function texture(art, size) {
+  const k = art + size; if (TEX[k]) return TEX[k];
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.fillStyle = ART[art].ground; g.fillRect(0, 0, size, size);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < size * size / 60; i++) {
+    const v = rnd(); g.fillStyle = v > 0.5 ? `rgba(255,255,255,${0.03 + rnd() * 0.06})` : `rgba(0,0,0,${0.15 + rnd() * 0.2})`;
+    g.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+  }
+  return (TEX[k] = c);
+}
+function pathOf(g, r, pts) { g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = W2S(r, x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); }
+function line(g, r, pts, col, w, alpha = 1, grain = true) {
+  if (!pts || pts.length < 2) return;
+  g.save(); g.globalAlpha = alpha; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.lineWidth = w; pathOf(g, r, pts); g.stroke();
+  if (grain) { g.globalAlpha = alpha * 0.35; g.lineWidth = w * 0.5; g.strokeStyle = '#ffffff'; pathOf(g, r, pts); g.stroke(); }
+  g.restore();
+}
+function fillPoly(g, r, pts, col, alpha = 1) { if (!pts || pts.length < 3) return; g.save(); g.globalAlpha = alpha; g.fillStyle = col; pathOf(g, r, pts); g.closePath(); g.fill(); g.restore(); }
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function inside(pt, poly) {
+  let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > pt[1]) !== (yj > pt[1])) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c;
+  } return c;
+}
+const cen = (poly) => poly.reduce((a, p) => [a[0] + p[0] / poly.length, a[1] + p[1] / poly.length], [0, 0]);
+
+export class Craft {
+  // spec: { art, design, prep: 'sweep'|'plaster'|null, coats, dots, colour, level }
+  constructor(spec) {
+    this.spec = spec; this.art = spec.art; this.D = DESIGNS[spec.design];
+    this.level = spec.level; this.t = 0; this.events = [];
+    this.supply = 0; this.bowl = [1.13, 0.5];
+    this.cells = new Float32Array(20 * 20); this.coat = 0; this.coats = spec.coats || 1;
+    // tasks: Warli dabs the solid shapes first (as painters do), then the lines
+    const taps = (this.D.taps || []).map(t => ({ kind: 'tap', ...t, done: false }));
+    const strokes = this.D.strokes.map(s => ({ kind: 'line', ...s, k: 0 }));
+    this.tasks = this.art === 'warli' ? [...taps, ...strokes] : [...strokes, ...taps];
+    this.ti = 0;
+    this.dots = spec.dots ? this.D.dots.map(d => ({ ...d, on: false })) : [];
+    this.regions = spec.colour ? (this.D.regions || []).map(rg => ({ ...rg, col: null })) : [];
+    this.fills = []; this.held = null; this.settle = 0; this.history = [];
+    this.leaves = []; let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 90; i++) this.leaves.push({ x: 0.05 + rnd() * 0.9, y: 0.05 + rnd() * 0.9, a: rnd() * 6.28, c: rnd() });
+    this.phases = [spec.prep, spec.dots && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
+    this.phase = this.phases[0]; this.detailT = 0;
+  }
+  emit(e) { this.events.push(e); }
+  _next() { this.phase = this.phases[this.phases.indexOf(this.phase) + 1]; this.t = 0; this.emit({ type: 'phase', phase: this.phase }); }
+  get task() { return this.tasks[this.ti]; }
+  get needsMaterial() { return this.phase === 'dots' || this.phase === 'trace'; }
+  get progress() {
+    if (this.phase === 'sweep' || this.phase === 'plaster') return Math.min(1, (this._covered || 0) / 0.8);
+    if (this.phase === 'dots') return this.dots.filter(d => d.on).length / this.dots.length;
+    if (this.phase === 'trace') return this.ti / this.tasks.length;
+    if (this.phase === 'colour') return this.regions.filter(r => r.col).length / this.regions.length;
+    return 1;
+  }
+  bowls() { // kolam colour: four bowls in a column beside the board
+    if (this.phase === 'colour') return COLOURS.map((c, i) => ({ x: 1.13, y: 0.2 + i * 0.2, col: c, i }));
+    return [{ x: this.bowl[0], y: this.bowl[1], col: null, i: -1 }];
+  }
+
+  update(dt, pt, view, inp) {
+    this.events = []; this.t += dt;
+    if (this._finishSoon) { this._finishSoon = false; this._next(); return this.events; }
+    const r = wallRect(view);
+    const c = pt ? [(pt.x - r.x) / r.s, (pt.y - r.y) / r.s] : null; this.c = c;
+    // the bowl: fist over it (mouse: click it, or rest on it)
+    if (c && (this.needsMaterial || this.phase === 'colour')) {
+      let hit = null; for (const b of this.bowls()) if (near(c, [b.x, b.y]) < 0.1) hit = b;
+      this.bowlHover = hit && hit === this._lastBowl ? (this.bowlHover || 0) + dt : 0; this._lastBowl = hit;
+      const take = hit && (inp.grab || inp.click || (!inp.hand && this.bowlHover > 0.6) || (inp.hand && inp.pose === 'fist' && this.bowlHover > 0.35));
+      if (take && this.phase === 'colour') { if (!this.held || this.held.i !== hit.i) { this.held = hit.col; this.held.i = hit.i; this.emit({ type: 'pickup', colour: hit.col.name, grab: !!inp.grab }); } }
+      else if (take && this.supply < 0.95) { this.supply = 1; this.emit({ type: 'pickup', grab: !!inp.grab }); }
+    }
+    const P = this.phase;
+    if (P === 'sweep' || P === 'plaster') this._prep(dt, c, inp);
+    else if (P === 'dots') this._dots(dt, c, inp);
+    else if (P === 'trace') this._trace(dt, c, inp);
+    else if (P === 'details') { this.detailT += dt; if (this.detailT > 1.8) this._next(); }
+    else if (P === 'colour') this._colour(dt, c, inp);
+    return this.events;
+  }
+
+  _prep(dt, c, inp) {
+    const on = inp.hand ? inp.pose === 'open' : true;   // with a mouse, just move across
+    this.prepping = false;
+    if (c && on && this.last) {
+      const d = near(c, this.last);
+      if (d > 0.002 && d < 0.25) {
+        this.prepping = true; const N = 20, R = this.phase === 'sweep' ? 0.13 : 0.11;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+          const q = Math.hypot((i + 0.5) / N - c[0], (j + 0.5) / N - c[1]);
+          if (q < R) this.cells[j * N + i] = Math.min(1, this.cells[j * N + i] + d * 10 * (1 - q / R));
+        }
+        if (this.phase === 'plaster') (this.dabs ||= []).push([c[0], c[1]]);
+      }
+    }
+    this.last = c;
+    let s = 0; for (const v of this.cells) s += v; this._covered = s / this.cells.length;
+    if (this._covered > 0.8) {
+      this.cells.fill(0); this._covered = 0; this.dabs = [];
+      if (this.phase === 'plaster' && ++this.coat < this.coats) { this.emit({ type: 'coat', coat: this.coat }); return; }
+      this.coat = this.coats; this.emit({ type: 'prepped' }); this._next();
+    }
+  }
+
+  _dots(dt, c, inp) {
+    if (!c) return;
+    let m = null, md = 0.05; for (const d of this.dots) { if (d.on) continue; const q = near(c, [d.x, d.y]); if (q < md) { md = q; m = d; } }
+    this.target = m;
+    this.dwell = m && m === this._lt ? (this.dwell || 0) + dt : 0; this._lt = m;
+    if (!m) return;
+    if (this.supply <= 0) { if (inp.pinchEnd || inp.click || this.dwell > 1.2) this.emit({ type: 'empty' }); return; }
+    if (inp.pinchEnd || inp.click || this.dwell > 1.2) {
+      m.on = true; this.dwell = 0; this.supply = Math.max(0, this.supply - 0.08);
+      this.emit({ type: 'dot', x: m.x, y: m.y, n: this.dots.filter(d => d.on).length, of: this.dots.length, how: inp.pinchEnd ? 'pinch' : inp.click ? 'click' : 'hold' });
+      if (this.dots.every(d => d.on)) this._next();
+    }
+  }
+
+  _trace(dt, c, inp) {
+    const T = this.task; if (!T) { this._next(); return; }
+    this.holding = false; this.farFrom = false;
+    if (T.kind === 'tap') {
+      if (!c) return;
+      const over = inside(c, T.poly) || near(c, [T.x, T.y]) < 0.045;
+      this.dwell = over ? (this.dwell || 0) + dt : 0;
+      if (over && (inp.pinchEnd || inp.click || this.dwell > 1.2)) {
+        if (this.supply <= 0) { this.emit({ type: 'empty' }); return; }
+        T.done = true; this.dwell = 0; this.supply = Math.max(0, this.supply - 0.1);
+        this.emit({ type: 'tap' }); this._advance();
+      }
+      return;
+    }
+    const on = inp.hand ? inp.pose === 'point' : inp.mouseDown;
+    this.holding = on;
+    if (!c || !on) return;
+    if (this.supply <= 0) { if (!this._emptyShown) { this.emit({ type: 'empty' }); this._emptyShown = true; } return; }
+    this._emptyShown = false;
+    const tol = 0.055;
+    let best = -1, bd = tol;
+    for (let k = T.k; k < Math.min(T.pts.length, T.k + 8); k++) { const q = near(T.pts[k], c); if (q < bd) { bd = q; best = k; } }
+    if (best < 0) { this.farFrom = near(T.pts[Math.min(T.k, T.pts.length - 1)], c) > tol * 1.8; return; }
+    if (T.k === 0) this.emit({ type: 'lineStart', i: this.ti, of: this.tasks.length });
+    const was = T.k; T.k = Math.max(T.k, best + 1);
+    this.supply = Math.max(0, this.supply - (T.k - was) * 0.0075);
+    this.drawing = true;
+    if (T.k >= T.pts.length - 1) { T.k = T.pts.length; this.emit({ type: 'lineDone', i: this.ti, of: this.tasks.length }); this._advance(); }
+  }
+  _advance() { this.history.push(this.ti); this.ti++; if (this.ti >= this.tasks.length) this._next(); }
+
+  _colour(dt, c, inp) {
+    if (!c) return;
+    let reg = null; for (const rg of this.regions) if (!rg.col && inside(c, rg.poly)) reg = rg;
+    if (!reg) for (const rg of this.regions) if (!rg.col && rg.copies.some(p => inside(c, p))) reg = rg;
+    this.target = reg;
+    if (!this.held || !reg) { this.settle = 0; return; }
+    const bunched = inp.hand ? inp.pose === 'bunch' : false;
+    this.settle = bunched ? this.settle + dt : 0;
+    if ((inp.burst && this.settle >= 0) || inp.click || (!inp.hand && inp.mouseDown && (this.mouseT = (this.mouseT || 0) + dt) > 0.5)) {
+      this.mouseT = 0;
+      reg.col = this.held.c; this.history.push({ reg }); this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
+    }
+  }
+  finishColour() { if (this.phase === 'colour') this._finishSoon = true; }   // handled in update, so the event isn't lost
+
+  undo() {
+    if (this.phase === 'trace') {
+      const T = this.task;
+      if (T && T.kind === 'line' && T.k > 0) { T.k = 0; this.emit({ type: 'undo' }); return true; }
+      if (this.ti > 0) { this.ti--; const P = this.tasks[this.ti]; if (P.kind === 'line') P.k = 0; else P.done = false; this.emit({ type: 'undo' }); return true; }
+    }
+    if (this.phase === 'colour') { const h = this.history.pop(); if (h && h.reg) { h.reg.col = null; this.emit({ type: 'undo' }); return true; } }
+    return false;
+  }
+
+  // ---------- drawing ----------
+  draw(g, view, now) {
+    const r = wallRect(view), A = ART[this.art], D = this.D;
+    g.fillStyle = '#211712'; g.fillRect(0, 0, view.w, view.h);
+    // the board: doorstep stone (kolam) or a mud wall (Warli)
+    g.save(); g.fillStyle = A.edge; g.beginPath(); g.roundRect(r.x - 8, r.y - 8, r.s + 16, r.s + 16, 14); g.fill(); g.restore();
+    g.drawImage(texture(this.art, 512), r.x, r.y, r.s, r.s);
+    if (this.art === 'warli') {
+      const ready = this.phase !== 'plaster' || this.coat >= this.coats;
+      const wall = this.spec.design === 'panel' ? WALL_PLAIN : WALL;
+      if (ready && wall && wall.complete && wall.naturalWidth) g.drawImage(wall, r.x, r.y, r.s, r.s);
+      else if (this.coat > 0) { g.fillStyle = '#7a3520'; g.fillRect(r.x, r.y, r.s, r.s); }
+      if (this.phase === 'plaster' && this.dabs) {
+        g.save(); g.beginPath(); g.rect(r.x, r.y, r.s, r.s); g.clip(); g.fillStyle = '#8a3a22'; g.globalAlpha = 0.55;
+        for (const [x, y] of this.dabs) { const [a, b] = W2S(r, x, y); g.beginPath(); g.ellipse(a, b, r.s * 0.09, r.s * 0.07, x * 9, 0, 7); g.fill(); }
+        g.restore();
+      }
+    }
+    if (this.phase === 'sweep') { // leaves and dust still to sweep
+      const N = 20;
+      for (const l of this.leaves) {
+        const i = Math.min(N - 1, Math.floor(l.x * N)), j = Math.min(N - 1, Math.floor(l.y * N));
+        if (this.cells[j * N + i] > 0.6) continue;
+        const [a, b] = W2S(r, l.x, l.y);
+        g.save(); g.translate(a, b); g.rotate(l.a); g.fillStyle = l.c > 0.6 ? '#b58a3c' : l.c > 0.3 ? '#6f7a3a' : '#8a6a3a';
+        g.beginPath(); g.ellipse(0, 0, 9, 4, 0, 0, 7); g.fill(); g.restore();
+      }
+    }
+    const w = Math.max(3, D.w * r.s * (this.art === 'kolam' ? 0.85 : 1.1));
+    // the whole design, faint: what you're making
+    if (this.phase !== 'sweep' && this.phase !== 'plaster' && this.phase !== 'done' && this.phase !== 'colour') {
+      g.save(); g.globalAlpha = 0.1;
+      for (const s of D.strokes) { line(g, r, s.pts, A.line, w, 1, false); for (const cp of s.copies) line(g, r, cp, A.line, w, 1, false); }
+      for (const p of D.details) line(g, r, p, A.line, w * 0.8, 1, false);
+      for (const t of (D.taps || [])) { fillPoly(g, r, t.poly, A.line); for (const cp of t.copies) fillPoly(g, r, cp, A.line); }
+      for (const f of (D.fills || [])) fillPoly(g, r, f, A.line);
+      g.restore();
+    }
+    // colour sits under the lines
+    for (const rg of this.regions) if (rg.col) { fillPoly(g, r, rg.poly, rg.col, 0.9); for (const cp of rg.copies) fillPoly(g, r, cp, rg.col, 0.9); }
+    // dots
+    for (const d of this.dots) {
+      const all = [[d.x, d.y], ...d.copies];
+      for (const [x, y] of all) {
+        const [a, b] = W2S(r, x, y);
+        if (d.on) { g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
+        else if (this.phase === 'dots' && x === d.x && y === d.y) { g.save(); g.strokeStyle = A.line; g.globalAlpha = d === this.target ? 0.95 : 0.45; g.setLineDash([3, 4]); g.lineWidth = 2; g.beginPath(); g.arc(a, b, 11, 0, 7); g.stroke(); g.restore(); }
+      }
+    }
+    if (this.phase === 'done' || this.phase === 'colour' || this.phase === 'details') for (const [x, y] of (D.alldots || [])) { if (this.dots.length) break; const [a, b] = W2S(r, x, y); g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
+    // what you've made: dabs and lines, with their symmetry copies growing in step
+    for (let i = 0; i < this.tasks.length; i++) {
+      const T = this.tasks[i];
+      if (T.kind === 'tap') { if (T.done) { fillPoly(g, r, T.poly, A.line); for (const cp of T.copies) fillPoly(g, r, cp, A.line, 0.92); } continue; }
+      if (T.k < 2) continue;
+      const f = T.k / T.pts.length;
+      line(g, r, T.pts.slice(0, T.k), A.line, w);
+      for (const cp of T.copies) line(g, r, cp.slice(0, Math.max(2, Math.round(cp.length * f))), A.line, w, 0.92);
+    }
+    // details draw themselves at the end
+    if (this.phase === 'details' || this.phase === 'colour' || this.phase === 'done') {
+      const k = this.phase === 'details' ? Math.min(1, this.detailT / 1.6) : 1;
+      for (const p of D.details) line(g, r, p.slice(0, Math.max(2, Math.ceil(p.length * k))), A.line, w * 0.9);
+      g.save(); g.globalAlpha = k; for (const f of (D.fills || [])) fillPoly(g, r, f, A.line); g.restore();
+    }
+    // the current task: a dotted guide and where to start
+    if (this.phase === 'trace' && this.task) {
+      const T = this.task;
+      if (T.kind === 'line') {
+        g.save(); g.setLineDash([6, 8]); g.lineWidth = 3; g.strokeStyle = '#f0a830'; g.globalAlpha = 0.85; pathOf(g, r, T.pts.slice(Math.max(0, T.k - 1))); g.stroke(); g.restore();
+        const [a, b] = W2S(r, ...T.pts[Math.min(T.k, T.pts.length - 1)]);
+        g.save(); g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); g.beginPath(); g.arc(a, b, 14, 0, 7); g.stroke(); g.restore();
+      } else {
+        g.save(); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = '#f0a830'; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); pathOf(g, r, T.poly); g.closePath(); g.stroke(); g.restore();
+      }
+    }
+    if (this.phase === 'colour') for (const rg of this.regions) if (!rg.col) { g.save(); g.setLineDash([3, 5]); g.strokeStyle = '#f0a830'; g.globalAlpha = rg === this.target ? 0.9 : 0.3; g.lineWidth = 2; pathOf(g, r, rg.poly); g.closePath(); g.stroke(); g.restore(); }
+    // bowls
+    if (this.needsMaterial || this.phase === 'colour') for (const b of this.bowls()) {
+      const [a, y] = W2S(r, b.x, b.y), R = r.s * 0.055;
+      g.save(); g.fillStyle = '#3a241a'; g.beginPath(); g.ellipse(a, y, R, R * 0.6, 0, 0, 7); g.fill();
+      g.fillStyle = b.col ? b.col.c : A.line; g.beginPath(); g.ellipse(a, y - R * 0.12, R * 0.8, R * 0.4, 0, 0, 7); g.fill();
+      if (this.held && b.col && this.held.i === b.i) { g.strokeStyle = '#f3eee3'; g.lineWidth = 3; g.beginPath(); g.ellipse(a, y, R * 1.15, R * 0.75, 0, 0, 7); g.stroke(); }
+      if (this.art === 'warli' && !b.col) { g.strokeStyle = '#c9a36a'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(a + R * 0.2, y - R * 0.3); g.lineTo(a + R * 1.1, y - R * 1.4); g.stroke(); }
+      g.restore();
+    }
+    if (this.needsMaterial || this.phase === 'colour') {
+      const b = this.bowls()[0]; const [a, y] = W2S(r, b.x, b.y - (this.phase === 'colour' ? 0.11 : 0.1));
+      g.save(); g.font = '600 14px Catamaran, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ecdcbc';
+      g.fillText(this.phase === 'colour' ? 'fist to take a colour' : this.art === 'warli' ? 'rice paste · fist to dip' : 'rice flour · fist to take', a, y); g.restore();
+    }
+  }
+
+  drawCursor(g, view, pt) {
+    const r = wallRect(view), A = ART[this.art];
+    g.save();
+    if (this.phase === 'sweep' || this.phase === 'plaster') {
+      g.strokeStyle = A.line; g.lineWidth = 2; g.globalAlpha = this.prepping ? 0.9 : 0.5;
+      g.beginPath(); g.arc(pt.x, pt.y, r.s * (this.phase === 'sweep' ? 0.13 : 0.11), 0, 7); g.stroke();
+    } else if (this.phase === 'colour') {
+      g.strokeStyle = '#f3eee3'; g.lineWidth = 2; g.beginPath(); g.arc(pt.x, pt.y, 14, 0, 7); g.stroke();
+      if (this.held) { g.fillStyle = this.held.c; g.beginPath(); g.arc(pt.x, pt.y, 9, 0, 7); g.fill(); }
+      if (this.settle > 0) { g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, this.settle / 0.3)); g.stroke(); }
+    } else {
+      const on = (this.holding || this.phase === 'dots') && this.supply > 0;
+      g.strokeStyle = '#f0a830'; g.lineWidth = 3; if (!on) g.setLineDash([4, 5]);
+      g.beginPath(); g.arc(pt.x, pt.y, 12, 0, 7); g.stroke();
+      g.setLineDash([]); g.strokeStyle = A.line; g.lineWidth = 4;
+      g.beginPath(); g.arc(pt.x, pt.y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.supply); g.stroke();
+      if (this.dwell > 0) { g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, this.dwell / 1.2)); g.stroke(); }
+    }
+    g.restore();
+  }
+}
+
+// ---------- the kolam walkthrough, drawn from the kambi vector ----------
+export function drawDesignWalk(g, view, step, t) {
+  const Dq = DESIGNS.kambi, Df = DESIGNS.kambi_full, A = ART.kolam;
+  const r = wallRect(view); r.x = Math.max(40, Math.min(r.x, view.w * 0.62 - r.s - 40));
+  g.fillStyle = '#211712'; g.fillRect(0, 0, view.w, view.h);
+  g.save(); g.fillStyle = A.edge; g.beginPath(); g.roundRect(r.x - 8, r.y - 8, r.s + 16, r.s + 16, 14); g.fill(); g.restore();
+  g.drawImage(texture('kolam', 512), r.x, r.y, r.s, r.s);
+  const w = Math.max(3, Dq.w * r.s * 0.85), ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const dots = Df.alldots, nd = step === 0 ? Math.floor(Math.min(1, t / 2.5) * dots.length) : dots.length;
+  for (let i = 0; i < nd; i++) { const [a, b] = W2S(r, ...dots[i]); g.fillStyle = A.line; g.beginPath(); g.arc(a, b, Math.max(3, w * 0.6), 0, 7); g.fill(); }
+  if (step === 1) { // lines weave around the dots, one at a time
+    Df.strokes.forEach((s, i) => { const k = ease(t * 0.8 - i * 0.45); if (k > 0) line(g, r, s.pts.slice(0, Math.max(2, Math.ceil(s.pts.length * k))), A.line, w); });
+    if (t * 0.8 > Df.strokes.length * 0.45 + 1) for (const p of Df.details) line(g, r, p, A.line, w * 0.9);
+  }
+  if (step === 2) { // the rules: every dot inside its own loop
+    for (const s of Df.strokes) line(g, r, s.pts, A.line, w); for (const p of Df.details) line(g, r, p, A.line, w * 0.9);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+    for (const [x, y] of dots) { const [a, b] = W2S(r, x, y); g.save(); g.strokeStyle = '#f0a830'; g.globalAlpha = pulse; g.lineWidth = 2; g.beginPath(); g.arc(a, b, w * 2.2, 0, 7); g.stroke(); g.restore(); }
+  }
+  if (step === 3) { // symmetry: draw one quarter, it turns into the whole
+    const k = ease(t / 2), k2 = ease((t - 2.2) / 1.6);
+    for (const s of Dq.strokes) {
+      line(g, r, s.pts.slice(0, Math.max(2, Math.ceil(s.pts.length * k))), '#f0a830', w);
+      if (k2 > 0) for (const cp of s.copies) line(g, r, cp.slice(0, Math.max(2, Math.ceil(cp.length * k2))), A.line, w);
+    }
+    if (k2 >= 1) for (const p of Dq.details) line(g, r, p, A.line, w * 0.9);
+  }
+}
