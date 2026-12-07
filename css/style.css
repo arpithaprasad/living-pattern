@@ -254,7 +254,7 @@ button.floating { position: absolute; right: 18px; bottom: max(26px, env(safe-ar
 .rest-pill b { font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--jewel-maroon); margin-right: 4px; }
 
 /* undo sits left of Done */
-button.floating.undo { right: auto; left: 18px; background: var(--paper); }
+button.floating.undo { left: auto; right: 18px; background: var(--paper); }
 
 /* ---------- v1.5 gesture demos (looping animations of each gesture) ---------- */
 .gd { position: relative; width: 112px; aspect-ratio: 1; margin: 0 auto; }
@@ -344,10 +344,10 @@ body[data-theme="warli"] {
 .map-svg path { fill: #6b3324; stroke: #5b2217; stroke-width: .8; transition: fill .3s; }
 .map-svg path.soon { fill: #74402f; }
 .map-svg path.art { fill: var(--marigold); }
-.map-svg path.art-warli { fill: #e9dfc9; }
+.map-svg:has(.map-marker.art-kolam:is(:hover, .dwelling)) path.art-kolam,
+.map-svg:has(.map-marker.art-warli:is(:hover, .dwelling)) path.art-warli { fill: #f6eedd; }
 .map-marker { position: absolute; transform: translate(-14px, -14px); display: flex; align-items: flex-start; gap: 10px; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; box-shadow: none; }
 .map-marker .pin { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--jewel-maroon); border: 3px solid var(--paper); box-shadow: 0 0 0 0 rgba(240, 168, 48, .6); animation: pin-pulse 2.4s ease-out infinite; }
-.map-marker.art-warli .pin { background: #8a3a22; }
 @keyframes pin-pulse { 0% { box-shadow: 0 0 0 0 rgba(240, 168, 48, .55); } 70%, 100% { box-shadow: 0 0 0 18px rgba(240, 168, 48, 0); } }
 .map-marker .tag { display: block; width: 220px; background: var(--paper); color: var(--ink); border: var(--border-ink); border-radius: var(--radius-md); padding: 10px 14px; box-shadow: var(--shadow-print); transition: transform .2s; }
 .map-marker .tag b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.05; }
@@ -452,3 +452,5 @@ button.floating.undo:disabled { opacity: .45; cursor: default; box-shadow: none;
 .calib-v { display: flex; align-items: center; gap: 10px; margin: var(--space-2) 0 0; font-size: 15px; color: var(--ink-muted); }
 #calib-v-glyph { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--theme-panel); display: grid; place-items: center; }
 #calib-v-glyph svg { width: 44px; height: 44px; }
+#colour-done { bottom: 112px; }
+#wreveal .compare.solo { grid-template-columns: 1fr; max-width: 340px; margin-inline: auto; }

@@ -20,7 +20,7 @@ import { Ritual, TUNE } from './ritual.js';
 import { GLYPH } from './glyphs.js';
 import { demoHTML } from './demos.js';
 import { drawWalk } from './warli.js';
-import { Craft, loadDesigns, drawDesignWalk } from './craft.js';
+import { Craft, loadDesigns, drawDesignWalk, boardRect } from './craft.js';
 import { COPY } from './content.js';
 import { TestLog } from './log.js';
 
@@ -1374,7 +1374,11 @@ function craftFinished() {
   setTimeout(() => {
     $('wreveal-title').textContent = lv.reveal.title; $('wreveal-body').textContent = lv.reveal.body;
     $('wreveal-src').textContent = art === 'warli' ? COPY.warli.sources : COPY.reflectSources;
-    $('wreveal-yours').src = canvas.toDataURL('image/jpeg', 0.8); $('wreveal-yours-cap').textContent = COPY.steps.yours;
+    { // just the board, at full resolution, so it stays sharp
+      const br = boardRect(view), d = canvas.width / view.w, c2 = document.createElement('canvas'); c2.width = c2.height = Math.round(br.s * d);
+      c2.getContext('2d').drawImage(canvas, br.x * d, br.y * d, br.s * d, br.s * d, 0, 0, c2.width, c2.height);
+      $('wreveal-yours').src = c2.toDataURL('image/png'); } $('wreveal-yours-cap').textContent = COPY.steps.yours;
+    $('wreveal-tile').closest('figure').hidden = !!lv.noEndTile; document.querySelector('#wreveal .compare').classList.toggle('solo', !!lv.noEndTile);
     $('wreveal-tile').src = lv.tile; $('wreveal-tile-cap').textContent = COPY.steps.unlocked(lv.tileName);
     const levels = art === 'warli' ? COPY.warli.levels : COPY.levels, next = levels.find(l => l.id === lv.id + 1);
     const nx = $('wreveal-next'); nx.hidden = !next; if (next) nx.textContent = `Next: ${next.title} →`;

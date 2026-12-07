@@ -243,15 +243,21 @@ export class Craft {
     }
     const on = inp.hand ? inp.pose === 'point' : inp.mouseDown;
     this.holding = on;
-    if (!c || !on) return;
-    if (this.supply <= 0) { if (!this._emptyShown) { this.emit({ type: 'empty' }); this._emptyShown = true; } return; }
-    this._emptyShown = false;
-    const tol = 0.055;
-    let best = -1, bd = tol;
-    for (let k = T.k; k < Math.min(T.pts.length, T.k + 8); k++) { const q = near(T.pts[k], c); if (q < bd) { bd = q; best = k; } }
-    if (best < 0) { this.farFrom = near(T.pts[Math.min(T.k, T.pts.length - 1)], c) > tol * 1.8; return; }
-    if (T.k === 0) this.emit({ type: 'lineStart', i: this.ti, of: this.tasks.length });
-    const was = T.k; T.k = Math.max(T.k, best + 1);
+    // the line follows your finger at a steady, hand-drawn pace instead of snapping ahead
+    if (T.tgt == null) { T.tgt = T.k; T.kf = T.k; let L = 0; for (let i = 1; i < T.pts.length; i++) L += near(T.pts[i - 1], T.pts[i]); T.step = Math.max(1e-4, L / Math.max(1, T.pts.length - 1)); }
+    if (c && on && this.supply > 0) {
+      const tol = 0.05;
+      let best = -1, bd = tol;
+      const from = Math.floor(T.tgt);
+      for (let k = from; k < Math.min(T.pts.length, from + 6); k++) { const q = near(T.pts[k], c); if (q < bd) { bd = q; best = k; } }
+      if (best < 0) this.farFrom = near(T.pts[Math.min(from, T.pts.length - 1)], c) > tol * 1.8;
+      else { if (T.k === 0 && T.tgt === 0) this.emit({ type: 'lineStart', i: this.ti, of: this.tasks.length }); T.tgt = Math.max(T.tgt, best + 1); }
+    }
+    if (on && c && this.supply <= 0) { if (!this._emptyShown) { this.emit({ type: 'empty' }); this._emptyShown = true; } }
+    else this._emptyShown = false;
+    const SPEED = 0.32;   // board widths per second, at most
+    const was = T.k;
+    if (this.supply > 0) { T.kf = Math.min(T.tgt, T.kf + (SPEED * dt) / T.step); T.k = Math.floor(T.kf); }
     this.supply = Math.max(0, this.supply - (T.k - was) * (this.spec.prep ? 0.0075 : 0.0045));   // later levels: fewer trips to the bowl
     this.drawing = T.k > was;
     if (T.k >= T.pts.length - 1) { T.k = T.pts.length; this.emit({ type: 'lineDone', i: this.ti, of: this.tasks.length }); this._advance(); }
@@ -263,11 +269,13 @@ export class Craft {
     let reg = null; for (const rg of this.regions) if (!rg.col && inside(c, rg.poly)) reg = rg;
     if (!reg) for (const rg of this.regions) if (!rg.col && rg.copies.some(p => inside(c, p))) reg = rg;
     this.target = reg;
-    if (!this.held || !reg) { this.settle = 0; return; }
-    const bunched = inp.hand ? inp.pose === 'bunch' : false;
-    this.settle = bunched ? this.settle + dt : 0;
-    if ((inp.burst && this.settle >= 0) || inp.click || (!inp.hand && inp.mouseDown && (this.mouseT = (this.mouseT || 0) + dt) > 0.5)) {
-      this.mouseT = 0;
+    if (!this.held || !reg) { this.fillT = 0; this.fillProg = 0; this._fillReg = null; return; }
+    // hold your finger over a shape and the colour pours in (a pinch or a fling also works)
+    if (reg !== this._fillReg) { this._fillReg = reg; this.fillT = 0; }
+    this.fillT = (this.fillT || 0) + dt; this.fillAt = c;
+    this.fillProg = Math.min(1, this.fillT / 0.8);
+    if (inp.burst || inp.pinchEnd || inp.click || this.fillT >= 0.8) {
+      this.fillT = 0; this.fillProg = 0; this._fillReg = null;
       reg.col = this.held.c; this.history.push({ reg }); this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
     }
   }
@@ -284,7 +292,7 @@ export class Craft {
     }
     if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
     if (P === 'colour') return this.held
-      ? { demo: 'burst', title: 'Sprinkle the colour', sub: 'Bunch your fingertips over a shape, then fling them open', count: [this.regions.filter(r => r.col).length, this.regions.length] }
+      ? { demo: 'tap', title: 'Pour the colour in', sub: 'Point at an outlined shape and hold still for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] }
       : { demo: 'grab', title: 'Take a colour', sub: 'Touch a colour bowl: rest your hand on it for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] };
     return { demo: null, title: '', sub: '' };
   }
@@ -300,8 +308,8 @@ export class Craft {
     if (this.phase === 'dots') { const d = (this.dotHist || []).pop(); if (d) { d.on = false; this.emit({ type: 'undo' }); return true; } return false; }
     if (this.phase === 'trace') {
       const T = this.task;
-      if (T && T.kind === 'line' && T.k > 0) { T.k = 0; this.emit({ type: 'undo' }); return true; }
-      if (this.ti > 0) { this.ti--; const P = this.tasks[this.ti]; if (P.kind === 'line') P.k = 0; else P.done = false; this.emit({ type: 'undo' }); return true; }
+      if (T && T.kind === 'line' && T.k > 0) { T.k = 0; T.tgt = null; this.emit({ type: 'undo' }); return true; }
+      if (this.ti > 0) { this.ti--; const P = this.tasks[this.ti]; if (P.kind === 'line') { P.k = 0; P.tgt = null; } else P.done = false; this.emit({ type: 'undo' }); return true; }
     }
     if (this.phase === 'colour') { const h = this.history.pop(); if (h && h.reg) { h.reg.col = null; this.emit({ type: 'undo' }); return true; } }
     return false;
@@ -412,6 +420,10 @@ export class Craft {
       } else {
         g.save(); g.setLineDash([5, 5]); g.lineWidth = 3; g.strokeStyle = DASH; g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200); pathOf(g, r, T.poly); g.closePath(); g.stroke(); g.restore();
       }
+    }
+    if (this.phase === 'colour' && this.target && this.held && this.fillProg > 0) {
+      const [a, b] = W2S(r, this.fillAt[0], this.fillAt[1]);
+      g.save(); g.lineWidth = 5; g.strokeStyle = this.held.c; g.globalAlpha = 0.95; g.beginPath(); g.arc(a, b, 18, -Math.PI / 2, -Math.PI / 2 + this.fillProg * Math.PI * 2); g.stroke(); g.restore();
     }
     if (this.phase === 'colour') for (const rg of this.regions) if (!rg.col) { g.save(); g.setLineDash([3, 5]); g.strokeStyle = '#f0a830'; g.globalAlpha = rg === this.target ? 0.9 : 0.3; g.lineWidth = 2; pathOf(g, r, rg.poly); g.closePath(); g.stroke(); g.restore(); }
     // bowls

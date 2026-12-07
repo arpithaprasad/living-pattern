@@ -60,6 +60,8 @@ for name,d in D.items():
             # a real stroke owns the pixel unless a detail line is clearly closer
             own=(dmin<=dd+2.0)|(dmin<w*0.75)
             own&=dmin<=max(3,w*1.6)
+            # kolam: short joining pieces belong to the nearest stroke, so no gaps open up while tracing
+            if name in KOLAM: own|=dmin<=max(4,w*3.0)
             R[ys[own],xs[own]]=tsel[own]; G[ys[own],xs[own]]=np.clip(np.round(fsel[own]*254),0,254).astype(np.uint8)
             # crossings: a second stroke within the line width also owns the pixel
             other=np.where((dist<=w*0.5+0.5)&(Tt[idx]!=tsel[:,None]), Tt[idx], 999).min(axis=1)
@@ -71,7 +73,11 @@ for name,d in D.items():
         if kind!='tap': continue
         for poly in [it['poly']]+it['copies']:
             mm=Image.new('L',(N,N),0); ImageDraw.Draw(mm).polygon([(x*N,y*N) for x,y in poly],fill=1)
-            mm=ndimage.binary_dilation(np.asarray(mm).astype(bool),iterations=2)&m
+            core=np.asarray(mm).astype(bool)
+            ring=ndimage.binary_dilation(core,iterations=2)&m&~core
+            # the shape owns its inside; around its edge, a pixel already owned by a line stays with that line
+            ring&=~((A>0)&(R<255)&(G<255))
+            mm=(core&m)|ring
             R[mm]=ti; G[mm]=255; A[mm]=255
     # auto fills (panel details) stay 255
     Image.fromarray(np.dstack([R,G,B,A]),'RGBA').save(f'/home/claude/living-pattern/assets/index/{name}.png',optimize=True)
