@@ -1283,8 +1283,8 @@ function startCraft(art, lv) {
   G.wLast = { grab: hands ? hands.grabCount : 0, burst: hands ? hands.burstCount : 0 }; G.wTook = false;
   log.set('pattern', (log.s.pattern ? log.s.pattern + ', ' : '') + art[0].toUpperCase() + lv.id);
   log.append('timeline', `${art} L${lv.id} start`);
-  if (S.pointerSource === 'hand') setTimeout(() => coach(lv.prep === 'plaster' ? 'plaster' : 'sweep'), 500);
-  say(COPY.craft[lv.prep], 6000);
+  if (lv.prep) { if (S.pointerSource === 'hand') setTimeout(() => coach(lv.prep === 'plaster' ? 'plaster' : 'sweep'), 500); say(COPY.craft[lv.prep], 6000); }
+  else { G.wTook = true; if (S.pointerSource === 'hand') setTimeout(() => coach(W.task && W.task.kind === 'tap' ? 'tap' : 'draw'), 500); }
   setTimeout(() => showFact(true), 5000);
 }
 function craftPrompt() {

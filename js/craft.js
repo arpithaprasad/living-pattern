@@ -92,7 +92,9 @@ export class Craft {
     const strokes = this.D.strokes.map(s => ({ kind: 'line', ...s, k: 0 }));
     this.tasks = this.art === 'warli' ? [...taps, ...strokes] : [...strokes, ...taps];
     this.ti = 0;
-    this.dots = spec.dots ? this.D.dots.map(d => ({ ...d, on: false })) : [];
+    // Level 1 lays the dots; later levels start with them already laid ('given'), straight to drawing
+    this.dots = spec.dots ? (spec.dots === 'given' ? this.D.dots.map(d => ({ ...d, on: true })) : this.D.dots.map(d => ({ ...d, on: false }))) : [];
+    if (!spec.prep) { this.supply = 1; this.coat = this.coats; }
     this.regions = spec.colour ? (this.D.regions || []).map(rg => ({ ...rg, col: null })) : [];
     this.fills = []; this.held = null; this.settle = 0; this.history = [];
     // the doorstep's leaves and dust (the sweep from the first versions: they fly with your hand)
@@ -105,7 +107,7 @@ export class Craft {
     for (let i = 0; i < 16; i++) this.debris.push(item('leaf'));
     for (let i = 0; i < 220; i++) this.debris.push(item('dust'));
     this.debrisTotal = this.debris.length; this.vel = [0, 0];
-    this.phases = [spec.prep, spec.dots && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
+    this.phases = [spec.prep, spec.dots === true && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
     this.art_ = artImg(spec.design); this.idx = indexMap(spec.design); this.mask = null; this.layer = null; this.maskKey = '';
   }
@@ -242,7 +244,7 @@ export class Craft {
     if (best < 0) { this.farFrom = near(T.pts[Math.min(T.k, T.pts.length - 1)], c) > tol * 1.8; return; }
     if (T.k === 0) this.emit({ type: 'lineStart', i: this.ti, of: this.tasks.length });
     const was = T.k; T.k = Math.max(T.k, best + 1);
-    this.supply = Math.max(0, this.supply - (T.k - was) * 0.0075);
+    this.supply = Math.max(0, this.supply - (T.k - was) * (this.spec.prep ? 0.0075 : 0.0045));   // later levels: fewer trips to the bowl
     this.drawing = T.k > was;
     if (T.k >= T.pts.length - 1) { T.k = T.pts.length; this.emit({ type: 'lineDone', i: this.ti, of: this.tasks.length }); this._advance(); }
   }
