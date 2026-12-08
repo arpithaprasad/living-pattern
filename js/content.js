@@ -145,7 +145,7 @@ export const COPY = {
     { title: 'Symmetry', text: 'Draw one quarter and turn it: the same shape repeats four times around the centre. That is how you will draw it in Level 1.' },
   ],
   kolamWalkCount: (i, n) => `How a kolam is built · ${i} / ${n}`,
-  steps: { done: 'done', next: 'next', later: 'not yet', unlocked: (n) => `Unlocked: ${n}`, yours: 'Yours' },
+  steps: { done: 'done', next: 'next', later: 'open', unlocked: (n) => `Unlocked: ${n}`, yours: 'Yours' },
   restNudge: 'Your arm has been up a while. Lower your hand to rest: your drawing will wait.',
   calib: {
     waiting: 'show your hand to the camera, elbow resting…',
@@ -187,7 +187,7 @@ export const COPY = {
     { id: 2, title: 'Kambi, by hand', line: 'The same kolam, every line drawn by your hand. The dots are already laid.', design: 'kambi_full', prep: null, dots: 'given',
       tile: 'assets/tiles/kolam-kambi.jpg', tileName: 'Kambi kolam',
       reveal: { title: 'All of it, by hand', body: 'Every dot and every line, the way it is drawn at a doorstep: one hand, keeping the pattern balanced by eye.' } },
-    { id: 3, title: 'Sikku kolam, in colour', line: 'Draw a quarter of a woven sikku kolam, then sprinkle festival colours into it.', design: 'sikku', prep: null, dots: 'given', colour: true, sym: true,
+    { id: 3, title: 'Sikku kolam, in colour', line: 'Draw a quarter of a woven sikku kolam, then pour festival colours into it.', design: 'sikku', prep: null, dots: 'given', colour: true, sym: true,
       tile: 'assets/tiles/kolam-festival.jpg', tileName: 'Festival sikku kolam',
       reveal: { title: 'A festival kolam', body: 'Lines woven around the dots, crossing as they go, then coloured for a festival. On festival days kolams grow bigger and brighter.' } },
     { id: 4, title: 'Floral kolam', line: 'No dots this time: draw one corner of the flowers and vines, the mirrors do the rest. Then colour it.', design: 'floral', prep: null, sym: true, colour: true,

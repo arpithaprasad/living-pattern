@@ -392,8 +392,8 @@ button.dwelling { outline: 3px solid var(--marigold); outline-offset: 3px; }
 #picker-list.steps .lbl em { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-muted); }
 #picker-list.steps .lbl b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.1; margin: 2px 0; }
 #picker-list.steps .lbl small { display: block; font-size: 15px; line-height: 21px; color: var(--ink-muted); max-width: 380px; }
-#picker-list.steps .step.later .tile img { filter: grayscale(.6) brightness(.45) blur(1.5px); }
-#picker-list.steps .step.later .tile { border-style: dashed; box-shadow: none; }
+#picker-list.steps .step.later .tile img { filter: none; }   /* every level is open */
+
 #picker-list.steps .step.next .tile { outline: 3px solid var(--marigold); outline-offset: 3px; }
 #picker-list.steps .step.next .lbl em { color: var(--jewel-maroon); }
 #picker-list.steps .step.done .lbl em { color: var(--jewel-peacock); }
