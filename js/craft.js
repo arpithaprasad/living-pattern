@@ -505,7 +505,7 @@ export class Craft {
     }
     this._ghost(g, r);
     if (this.needsMaterial || this.phase === 'colour') {
-      const bw = this.bowls(), b = this.phase === 'colour' ? bw[bw.length - 1] : bw[0]; const [a, y] = W2S(r, b.x, b.y + (this.phase === 'colour' ? 0.085 : -0.1));
+      const bw = this.bowls(), b = this.phase === 'colour' ? bw[bw.length - 1] : bw[0]; const [a, y] = W2S(r, b.x, b.y + 0.085);
       g.save(); g.font = '600 14px Catamaran, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ecdcbc';
       g.fillText(this.phase === 'colour' ? 'touch a colour' : this.art === 'warli' ? 'rice paste · touch to dip' : 'rice flour · touch to take', a, y); g.restore();
     }
@@ -516,30 +516,49 @@ export class Craft {
     if (this.events.length || this.drawing || this.prepping || this.pouring) this.lastAct = this.t;
     if (this._ghostPhase !== this.phase) { this._ghostPhase = this.phase; this.lastAct = -10; }
     const idle = this.t - (this.lastAct ?? -10);
-    const want = (this.t < 4 || idle > 2.2) && !this.holding ? 1 : 0;
+    const empty = this.needsMaterial && this.supply <= 0;
+    const want = empty || this.farFrom || ((this.t < 4 || idle > 2.2) && !this.holding) ? 1 : 0;
     this.ghostA = (this.ghostA || 0) + (want - (this.ghostA || 0)) * 0.08;
     const a = this.ghostA * 0.92; if (a < 0.02) return;
     const P = (x, y) => W2S(r, x, y), size = Math.max(96, r.s * 0.19), T = this.t, ph = this.phase;
-    const bowl = () => { const b = this.bowls()[0], [x, y] = P(b.x, b.y); const bob = Math.sin(T * 3) * 6; drawGhost(g, 'tap', x, y - 10 + bob, size, a); };
-    if (ph === 'sweep' || ph === 'plaster') {
+    const bowl = (i = 0) => {
+      const b = this.bowls()[i], [x, y] = P(b.x, b.y), k = (T * 0.6) % 1;
+      const down = k < 0.3 ? k / 0.3 : k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25, ease = down * down * (3 - 2 * down);
+      drawGhost(g, 'sweep', x, y - size * 0.42 + ease * size * 0.3, size, a);
+      if (k >= 0.3 && k < 0.75) {   // the hold: a ring fills around the bowl, like the real one
+        const f = (k - 0.3) / 0.45; g.save(); g.globalAlpha = a; g.strokeStyle = GHOST_COL; g.lineWidth = 3;
+        g.beginPath(); g.arc(x, y, r.s * 0.06, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke(); g.restore();
+      }
+    };
+    if (ph === 'sweep') {   // wave the open hand across, like a broom
       const k = (T * 0.45) % 1, s2 = Math.sin(k * Math.PI * 2);
       const [x, y] = P(0.5 + 0.28 * s2, 0.55 + 0.06 * Math.sin(k * Math.PI * 4));
-      drawGhost(g, ph, x, y, size * 1.2, a, Math.cos(k * Math.PI * 2) < 0);
+      drawGhost(g, 'sweep', x, y, size * 1.2, a, Math.cos(k * Math.PI * 2) < 0);
+      return;
+    }
+    if (ph === 'plaster') {   // slow circles of the flat hand spread the earth
+      const k = (T * 0.35) % 1, ang = k * Math.PI * 2;
+      const [x, y] = P(0.5 + 0.2 * Math.cos(ang), 0.52 + 0.16 * Math.sin(ang));
+      drawGhost(g, 'plaster', x, y, size * 1.2, a);
+      g.save(); g.globalAlpha = a * 0.5; g.strokeStyle = GHOST_COL; g.lineWidth = 2; g.setLineDash([6, 8]);
+      const [cx, cy] = P(0.5, 0.52); g.beginPath(); g.ellipse(cx, cy, r.s * 0.2, r.s * 0.16, 0, 0, 7); g.stroke(); g.restore();
       return;
     }
     if (this.needsMaterial && this.supply <= 0) return bowl();
     if (ph === 'dots') {
       const d = this.dots.find(d => !d.on); if (!d) return;
-      const [x, y] = P(d.x, d.y), k = (T * 0.9) % 1;
-      drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - 4 - (k < 0.55 ? 8 * (1 - k / 0.55) : 0), size, a);
+      const [x, y] = P(d.x, d.y), k = (T * 0.8) % 1;
+      drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - (k < 0.55 ? size * 0.25 * (1 - k / 0.55) : 0), size, a);
       if (k >= 0.55) { g.save(); g.globalAlpha = a * (1 - (k - 0.55) / 0.45); g.strokeStyle = GHOST_COL; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6 + 18 * (k - 0.55), 0, 7); g.stroke(); g.restore(); }
       return;
     }
     if (ph === 'trace') {
       const Tk = this.tasks[this.ti]; if (!Tk) return;
       if (Tk.kind === 'tap') {
-        const [x, y] = P(Tk.x, Tk.y), k = (T * 0.9) % 1;
-        drawGhost(g, k < 0.5 ? 'pinch' : 'drop', x, y, size, a); return;
+        const [x, y] = P(Tk.x, Tk.y), k = (T * 0.8) % 1;
+        drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - (k < 0.55 ? size * 0.2 * (1 - k / 0.55) : 0), size, a);
+        if (k >= 0.55) { g.save(); g.globalAlpha = a * (1 - (k - 0.55) / 0.45); g.fillStyle = GHOST_COL; g.beginPath(); g.arc(x, y, 6 + 22 * (k - 0.55), 0, 7); g.fill(); g.restore(); }
+        return;
       }
       const pts = Tk.pts, from = Math.min(pts.length - 1, Tk.k || 0), span = Math.min(pts.length - 1 - from, Math.max(12, Math.round(pts.length * 0.35)));
       const k = (T * 0.55) % 1.25, e = Math.min(1, k), i = from + Math.round(span * (e * e * (3 - 2 * e)));
@@ -548,7 +567,7 @@ export class Craft {
       return;
     }
     if (ph === 'colour') {
-      if (!this.held) { const b = this.bowls()[0], [x, y] = P(b.x, b.y); drawGhost(g, 'tap', x, y - 10 + Math.sin(T * 3) * 6, size, a); return; }
+      if (!this.held) return bowl(2);
       const rg = this.regions.find(q => !q.col); if (!rg) return;
       const [x, y] = P(rg.cx, rg.cy);
       drawGhost(g, 'point', x, y, size, a);
