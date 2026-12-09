@@ -1,4 +1,5 @@
 // craft.js — one drawing engine for every art, built around Arpitha's vector designs.
+import { GLYPH } from './glyphs.js';
 // A design (assets/designs.json, extracted from the Figma vectors) gives:
 //   strokes  centre-lines to trace, each with its symmetry copies
 //   taps     solid shapes to dab (Warli heads and bodies), with copies
@@ -93,6 +94,29 @@ function inside(pt, poly) {
   } return c;
 }
 const cen = (poly) => poly.reduce((a, p) => [a[0] + p[0] / poly.length, a[1] + p[1] / poly.length], [0, 0]);
+
+
+// ── the ghost hand: the gesture you need, shown on the art itself, where the action happens
+const GHOST_COL = '#f0a830';   // marigold, from the design system
+const GHOST = {};
+function ghostImg(key) {
+  if (GHOST[key] || typeof Image === 'undefined' || !GLYPH[key]) return GHOST[key];
+  const svg = GLYPH[key].replace('<svg class="glyph" aria-hidden="true"', '<svg xmlns="http://www.w3.org/2000/svg"')
+    .replace('>', `><style>.g-hand{fill:${GHOST_COL};stroke:#2a1712;stroke-width:1.6;paint-order:stroke}.g-mat{fill:#f6eedd}</style>`);
+  const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); GHOST[key] = im; return im;
+}
+// where each glyph's working fingertip sits inside its 96×96 box
+const TIP = { point: [19, 41], draw: [38, 64], pinch: [22, 46], drop: [22, 50], tap: [30, 40], dip: [30, 60], sweep: [40, 55], plaster: [40, 55], flick: [30, 40] };
+function drawGhost(g, key, x, y, size, alpha, flip = false) {
+  const im = ghostImg(key); if (!im || !im.complete || !im.naturalWidth || alpha <= 0.01) return;
+  const [tx, ty] = TIP[key] || [48, 48], k = size / 96;
+  g.save(); g.globalAlpha = alpha; g.translate(x, y); if (flip) g.scale(-1, 1);
+  // a soft dark halo so the hand reads over white lines and bright colour
+  const cx = (48 - tx) * k, cy = (48 - ty) * k, hr = size * 0.62;
+  const hg = g.createRadialGradient(cx, cy, 0, cx, cy, hr); hg.addColorStop(0, 'rgba(24,14,10,.55)'); hg.addColorStop(1, 'rgba(24,14,10,0)');
+  g.fillStyle = hg; g.beginPath(); g.arc(cx, cy, hr, 0, 7); g.fill();
+  g.drawImage(im, -tx * k, -ty * k, size, size); g.restore();
+}
 
 export class Craft {
   // spec: { art, design, prep: 'sweep'|'plaster'|null, coats, dots, colour, level }
@@ -479,10 +503,58 @@ export class Craft {
       if (this.art === 'warli' && !b.col) { g.strokeStyle = '#c9a36a'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(a + R * 0.2, y - R * 0.3); g.lineTo(a + R * 1.1, y - R * 1.4); g.stroke(); }
       g.restore();
     }
+    this._ghost(g, r);
     if (this.needsMaterial || this.phase === 'colour') {
-      const b = this.bowls()[0]; const [a, y] = W2S(r, b.x, b.y - (this.phase === 'colour' ? 0.11 : 0.1));
+      const bw = this.bowls(), b = this.phase === 'colour' ? bw[bw.length - 1] : bw[0]; const [a, y] = W2S(r, b.x, b.y + (this.phase === 'colour' ? 0.085 : -0.1));
       g.save(); g.font = '600 14px Catamaran, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ecdcbc';
       g.fillText(this.phase === 'colour' ? 'touch a colour' : this.art === 'warli' ? 'rice paste · touch to dip' : 'rice flour · touch to take', a, y); g.restore();
+    }
+  }
+
+  // the ghost hand over the art: shows at the start of a step and whenever you pause, fades while you work
+  _ghost(g, r) {
+    if (this.events.length || this.drawing || this.prepping || this.pouring) this.lastAct = this.t;
+    if (this._ghostPhase !== this.phase) { this._ghostPhase = this.phase; this.lastAct = -10; }
+    const idle = this.t - (this.lastAct ?? -10);
+    const want = (this.t < 4 || idle > 2.2) && !this.holding ? 1 : 0;
+    this.ghostA = (this.ghostA || 0) + (want - (this.ghostA || 0)) * 0.08;
+    const a = this.ghostA * 0.92; if (a < 0.02) return;
+    const P = (x, y) => W2S(r, x, y), size = Math.max(96, r.s * 0.19), T = this.t, ph = this.phase;
+    const bowl = () => { const b = this.bowls()[0], [x, y] = P(b.x, b.y); const bob = Math.sin(T * 3) * 6; drawGhost(g, 'tap', x, y - 10 + bob, size, a); };
+    if (ph === 'sweep' || ph === 'plaster') {
+      const k = (T * 0.45) % 1, s2 = Math.sin(k * Math.PI * 2);
+      const [x, y] = P(0.5 + 0.28 * s2, 0.55 + 0.06 * Math.sin(k * Math.PI * 4));
+      drawGhost(g, ph, x, y, size * 1.2, a, Math.cos(k * Math.PI * 2) < 0);
+      return;
+    }
+    if (this.needsMaterial && this.supply <= 0) return bowl();
+    if (ph === 'dots') {
+      const d = this.dots.find(d => !d.on); if (!d) return;
+      const [x, y] = P(d.x, d.y), k = (T * 0.9) % 1;
+      drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - 4 - (k < 0.55 ? 8 * (1 - k / 0.55) : 0), size, a);
+      if (k >= 0.55) { g.save(); g.globalAlpha = a * (1 - (k - 0.55) / 0.45); g.strokeStyle = GHOST_COL; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6 + 18 * (k - 0.55), 0, 7); g.stroke(); g.restore(); }
+      return;
+    }
+    if (ph === 'trace') {
+      const Tk = this.tasks[this.ti]; if (!Tk) return;
+      if (Tk.kind === 'tap') {
+        const [x, y] = P(Tk.x, Tk.y), k = (T * 0.9) % 1;
+        drawGhost(g, k < 0.5 ? 'pinch' : 'drop', x, y, size, a); return;
+      }
+      const pts = Tk.pts, from = Math.min(pts.length - 1, Tk.k || 0), span = Math.min(pts.length - 1 - from, Math.max(12, Math.round(pts.length * 0.35)));
+      const k = (T * 0.55) % 1.25, e = Math.min(1, k), i = from + Math.round(span * (e * e * (3 - 2 * e)));
+      const [x, y] = P(...pts[i]);
+      drawGhost(g, 'point', x, y, size, a * (k > 1 ? 1 - (k - 1) * 4 : 1), (pts[Math.min(pts.length - 1, i + 1)][0] - pts[i][0]) > 0.002);
+      return;
+    }
+    if (ph === 'colour') {
+      if (!this.held) { const b = this.bowls()[0], [x, y] = P(b.x, b.y); drawGhost(g, 'tap', x, y - 10 + Math.sin(T * 3) * 6, size, a); return; }
+      const rg = this.regions.find(q => !q.col); if (!rg) return;
+      const [x, y] = P(rg.cx, rg.cy);
+      drawGhost(g, 'point', x, y, size, a);
+      g.save(); g.fillStyle = this.held.c;
+      for (let j = 0; j < 4; j++) { const q = (T * 1.2 + j / 4) % 1; g.globalAlpha = a * (1 - q); g.beginPath(); g.arc(x + (j - 1.5) * 3, y + 6 + q * 26, 2.6, 0, 7); g.fill(); }
+      g.restore();
     }
   }
 
