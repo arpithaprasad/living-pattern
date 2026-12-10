@@ -303,7 +303,7 @@ function startLevel(lv) {
   hidePicker();
   // Level 1 opens with "see how it's built": dots, each line, the rules, symmetry
   if (lv.id === 1 && !seen('kolam')) { startWalk(() => startCraft('kolam', lv), 'kolam'); return; }
-  if (lv.design) startCraft('kolam', lv); else startRitual(lv.id);
+  if (lv.design || lv.free) startCraft('kolam', lv); else startRitual(lv.id);
 }
 
 let W = null;                                   // the Warli wall, when painting one
@@ -1288,7 +1288,7 @@ const wDoneSet = () => { try { return new Set(JSON.parse(localStorage.getItem('l
 function wMarkDone(id) { const d = wDoneSet(); d.add(id); try { localStorage.setItem('lp-wdone', JSON.stringify([...d])); } catch { /* no storage */ } }
 function startCraft(art, lv) {
   hidePicker(); hideFact(); hideWReveal(); hideMap(); setArt(art);
-  W = new Craft({ art, design: lv.design, prep: lv.prep, coats: lv.coats, dots: lv.dots, colour: lv.colour, level: lv.id });
+  W = new Craft({ art, design: lv.design, free: lv.free, prep: lv.prep, coats: lv.coats, dots: lv.dots, colour: lv.colour, level: lv.id });
   W.lv = lv; G.mode = 'craft'; $('guide').classList.add('show'); GU.demo = undefined; GU.title = GU.sub = GU.prog = '';
   { const list = art === 'warli' ? COPY.warli.facts : COPY.facts; $('guide-fact').textContent = list[(Math.random() * list.length) | 0]; } G.level = lv.id; S.playing = true; S.artChosen = true;
   G.wLast = { grab: hands ? hands.grabCount : 0, burst: hands ? hands.burstCount : 0 }; G.wTook = false;
@@ -1296,6 +1296,7 @@ function startCraft(art, lv) {
   log.append('timeline', `${art} L${lv.id} start`);
   if (lv.prep) { if (S.pointerSource === 'hand') setTimeout(() => coach(lv.prep === 'plaster' ? 'plaster' : 'sweep'), 500); say(COPY.craft[lv.prep], 6000); }
   else { G.wTook = true; if (S.pointerSource === 'hand') setTimeout(() => coach(W.task && W.task.kind === 'tap' ? 'tap' : 'draw'), 500); }
+  if (lv.free) showDoneBtn(COPY.craft.freeDone || 'Done drawing');
   setTimeout(() => showFact(true), 5000);
 }
 function craftPrompt() {
@@ -1350,7 +1351,7 @@ function craftFrame(now, dt, pointerFresh) {
   if (sand) sand.set(sweepLvl || (G.sandHold > 0 ? (W.phase === 'colour' ? 0.1 : 0.06) : 0));
   if (W.pouring && pt) for (let i = 0; i < 3; i++) R.sprinkleAt(pt.x + (Math.random() - 0.5) * 16, pt.y + 6, 1, W.pourCol);
   if (W.t > 10 && Math.random() < dt / 30 && W.phase !== 'done') showFact();
-  { const ph = ['dots', 'trace', 'colour'].includes(W.phase), b = $('btn-undo'); b.hidden = !ph; b.disabled = !W.canUndo; $('guide-undo').hidden = !ph; }
+  { const ph = ['dots', 'trace', 'colour', 'free'].includes(W.phase), b = $('btn-undo'); b.hidden = !ph; b.disabled = !W.canUndo; $('guide-undo').hidden = !ph; }
   W.draw(ctx, view, now);
   R.drawMotes(ctx, dt);
   if (pt) W.drawCursor(ctx, view, pt);

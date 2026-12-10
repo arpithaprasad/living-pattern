@@ -137,6 +137,7 @@ export const COPY = {
     details: 'The small details fill in…',
     colour: 'Touch a colour bowl · point at a shape and hold to pour it in',
     colourDone: 'Done colouring ✓',
+    freeDone: 'Done drawing ✓',
   },
   kolamWalk: [
     { title: 'Set out the dots', text: 'Every kambi kolam starts with a grid of dots, called pulli. These 25 sit in a diamond, rows of 1, 3, 5, 7, 5, 3, 1.' },
@@ -193,7 +194,8 @@ export const COPY = {
     { id: 4, title: 'Floral kolam', line: 'No dots this time: draw one corner of the flowers and vines, the mirrors do the rest. Then colour it.', design: 'floral', prep: null, sym: true, colour: true,
       tile: 'assets/tiles/kolam-floral.jpg', tileName: 'Floral kolam',
       reveal: { title: 'You drew a floral kolam', body: 'Petals, leaves and spirals, placed by eye and mirrored across the middle. Not every kolam grows from dots.' } },
-    { id: 5, title: 'Your own', line: 'Free drawing on 25 dots, mirrored four ways.', tile: 'assets/tiles/kolam-dots.jpg', tileName: 'Your own kolam' },
+    { id: 5, title: 'Your own', line: 'Free drawing on 25 dots, mirrored four ways.', free: true, dots: 'given', tile: 'assets/tiles/kolam-dots.jpg', tileName: 'Your own kolam', noEndTile: true,
+      reveal: { title: 'Your own kolam', body: 'Every line you drew was mirrored four ways, the way kolam artists keep a design balanced. No two doorsteps are ever the same.' } },
   ],
 
   intro2: {

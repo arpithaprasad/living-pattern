@@ -118,10 +118,16 @@ function drawGhost(g, key, x, y, size, alpha, flip = false) {
   g.drawImage(im, -tx * k, -ty * k, size, size); g.restore();
 }
 
+// "Your own": a 5×5 grid of dots and nothing to trace; whatever you draw is mirrored four ways
+function freeDesign() {
+  const dots = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) dots.push({ x: 0.5 + (i - 2) * 0.13, y: 0.5 + (j - 2) * 0.13, copies: [] });
+  return { w: DESIGNS.kambi ? DESIGNS.kambi.w : 0.0155, dotR: 0.0136, dots, alldots: dots.map(d => [d.x, d.y]), strokes: [], taps: [], details: [], fills: [], regions: [], vector: true };
+}
 export class Craft {
   // spec: { art, design, prep: 'sweep'|'plaster'|null, coats, dots, colour, level }
   constructor(spec) {
-    this.spec = spec; this.art = spec.art; this.D = DESIGNS[spec.design];
+    this.spec = spec; this.art = spec.art; this.D = spec.free ? freeDesign() : DESIGNS[spec.design];
+    this.free = []; this.freeCur = null;
     this.level = spec.level; this.t = 0; this.events = [];
     this.supply = 0; this.bowl = [1.13, 0.5];
     this.cells = new Float32Array(20 * 20); this.coat = 0; this.coats = spec.coats || 1;
@@ -145,14 +151,14 @@ export class Craft {
     for (let i = 0; i < 16; i++) this.debris.push(item('leaf'));
     for (let i = 0; i < 220; i++) this.debris.push(item('dust'));
     this.debrisTotal = this.debris.length; this.vel = [0, 0];
-    this.phases = [spec.prep, spec.prep === 'sweep' ? 'water' : null, spec.dots === true && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
+    this.phases = spec.free ? ['free', 'done'] : [spec.prep, spec.prep === 'sweep' ? 'water' : null, spec.dots === true && this.dots.length ? 'dots' : null, 'trace', 'details', spec.colour && this.regions.length ? 'colour' : null, 'done'].filter(Boolean);
     this.phase = this.phases[0]; this.detailT = 0;
     this.art_ = this.D.vector ? null : artImg(spec.design); this.idx = this.D.vector ? { ready: false } : indexMap(spec.design); this.mask = null; this.layer = null; this.maskKey = '';
   }
   emit(e) { this.events.push(e); }
   _next() { this.phase = this.phases[this.phases.indexOf(this.phase) + 1]; this.t = 0; this.emit({ type: 'phase', phase: this.phase }); }
   get task() { return this.tasks[this.ti]; }
-  get needsMaterial() { return this.phase === 'dots' || this.phase === 'trace'; }
+  get needsMaterial() { return this.phase === 'dots' || this.phase === 'trace' || this.phase === 'free'; }
   get progress() {
     if (this.phase === 'sweep' || this.phase === 'plaster') return Math.min(1, (this._covered || 0) / 0.8);
     if (this.phase === 'dots') return this.dots.filter(d => d.on).length / this.dots.length;
@@ -188,6 +194,7 @@ export class Craft {
     else if (P === 'water') { if (this.t > 2.6) this._next(); }
     else if (P === 'details') { this.detailT += dt; if (this.detailT > 1.8) this._next(); }
     else if (P === 'colour') this._colour(dt, c, inp);
+    else if (P === 'free') this._free(dt, c, inp);
     return this.events;
   }
 
@@ -297,10 +304,35 @@ export class Craft {
   }
   _advance() { this.history.push(this.ti); this.ti++; if (this.ti >= this.tasks.length) this._next(); }
 
+  _free(dt, c, inp) {
+    const on = inp.hand ? inp.pose === 'point' : inp.mouseDown;
+    this.holding = on;
+    if (c && on && this.supply > 0 && c[0] > 0.02 && c[0] < 0.98 && c[1] > 0.02 && c[1] < 0.98) {
+      if (!this.freeCur) { this.freeCur = [c.slice()]; this.free.push(this.freeCur); this.emit({ type: 'lineStart', i: this.free.length, of: 0 }); }
+      const last = this.freeCur[this.freeCur.length - 1], d = near(last, c);
+      if (d > 0.004) {   // follow the finger, at most a short step a frame so it never jumps
+        const n = Math.min(3, Math.ceil(d / 0.012));
+        for (let k = 1; k <= n; k++) this.freeCur.push([last[0] + (c[0] - last[0]) * k / n, last[1] + (c[1] - last[1]) * k / n]);
+        this.supply = Math.max(0, this.supply - n * 0.0035); this.drawing = true;
+      }
+    } else {
+      if (this.freeCur && this.freeCur.length < 2) this.free.pop();
+      this.freeCur = null;
+      if (on && c && this.supply <= 0 && !this._emptyShown) { this.emit({ type: 'empty' }); this._emptyShown = true; }
+      if (this.supply > 0) this._emptyShown = false;
+    }
+  }
   _colour(dt, c, inp) {
     this.pouring = false;
+    // a pour you walked away from drains back out, so no half-filled blobs are left behind
+    for (const rg of this.regions) if (rg !== this._pourReg && rg.pcol && rg.pcol !== rg.col && rg.amt < 1) {
+      rg.amt -= dt / 0.6; if (rg.amt <= 0) { rg.pcol = rg.col; rg.amt = rg.col ? 1 : 0; rg.under = null; }
+    }
+    this._pourReg = null;
     if (!c) return;
-    let reg = null; for (const rg of this.regions) if (inside(c, rg.poly) || rg.copies.some(p => inside(c, p))) reg = rg;
+    // a space with islands in it (holes) only counts where it is actually open
+    const inRing = (pt, poly, holes) => inside(pt, poly) && !(holes || []).some(h => inside(pt, h));
+    let reg = null; for (const rg of this.regions) if (inRing(c, rg.poly, rg.holes) || rg.copies.some((p, j) => inRing(c, p, (rg.copyHoles || [])[j]))) reg = rg;
     this.target = reg;
     if (!this.held || !reg) return;
     if (reg.col === this.held.c) return;
@@ -311,7 +343,7 @@ export class Craft {
     if (reg.pcol !== this.held.c) { reg.under = reg.col; reg.pcol = this.held.c; reg.amt = 0; }
     reg.amt = Math.min(1, (reg.amt || 0) + dt / 1.1);
     if (inp.burst || inp.pinchEnd || inp.click) reg.amt = 1;
-    this.pouring = true; this.drawing = true; this.pourCol = this.held.c;
+    this.pouring = true; this.drawing = true; this.pourCol = this.held.c; this._pourReg = reg;
     if (reg.amt >= 1) {
       this.history.push({ reg, prev: reg.col }); reg.col = this.held.c;
       this.emit({ type: 'burst', colour: this.held.name, x: reg.cx, y: reg.cy });
@@ -328,6 +360,7 @@ export class Craft {
       if (T.kind === 'tap') return { demo: 'tap', title: 'Paint the shape', sub: 'Pinch over the outlined shape, then open', steps: [this.ti, this.tasks.length], warn: null };
       return { demo: k ? 'draw' : 'stick', title: 'Follow the dotted line', sub: this.farFrom ? null : sym ? 'Point and trace it: symmetry draws the rest' : 'Point and trace it, every line by hand', warn: this.farFrom ? 'Bring your finger back to the end of your line' : null, steps: [this.ti, this.tasks.length] };
     }
+    if (P === 'free') return { demo: 'draw', title: 'Draw your own', sub: 'Point to draw around the dots: every line is mirrored four ways. Tap Done when it’s finished', count: null, prog: null };
     if (P === 'water') return { demo: null, title: 'Sprinkling water', sub: 'so the rice flour holds', prog: Math.min(1, this.t / 2.6) };
     if (P === 'details') return { demo: null, title: 'The details fill in…', sub: '', prog: 1 };
     if (P === 'colour') return this.held
@@ -335,15 +368,17 @@ export class Craft {
       : { demo: 'grab', title: 'Take a colour', sub: 'Touch a colour bowl: rest your hand on it for a moment', count: [this.regions.filter(r => r.col).length, this.regions.length] };
     return { demo: null, title: '', sub: '' };
   }
-  finishColour() { if (this.phase === 'colour') this._finishSoon = true; }   // handled in update, so the event isn't lost
+  finishColour() { if (this.phase === 'colour' || this.phase === 'free') this._finishSoon = true; }   // handled in update, so the event isn't lost
 
   get canUndo() {
     if (this.phase === 'dots') return this.dotHist && this.dotHist.length > 0;
     if (this.phase === 'trace') return this.ti > 0 || (this.task && this.task.kind === 'line' && this.task.k > 0);
     if (this.phase === 'colour') return this.history.some(h => h && h.reg);
+    if (this.phase === 'free') return this.free.length > 0;
     return false;
   }
   undo() {
+    if (this.phase === 'free') { if (this.free.pop()) { this.emit({ type: 'undo' }); return true; } return false; }
     if (this.phase === 'dots') { const d = (this.dotHist || []).pop(); if (d) { d.on = false; this.emit({ type: 'undo' }); return true; } return false; }
     if (this.phase === 'trace') {
       const T = this.task;
@@ -378,13 +413,16 @@ export class Craft {
     }
     if (this.phase === 'water') {
       g.save(); g.beginPath(); g.rect(r.x, r.y, r.s, r.s); g.clip();
-      for (let i = 0; i < 22; i++) {
-        const ph = (this.t * 1.2 + i / 22) % 1, a = i * 2.39, d = 0.06 + ((i * 0.618) % 1) * 0.4;
-        const [x, y] = W2S(r, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d);
-        const fade = (1 - ph) * 0.6 * (1 - Math.max(0, this.t - 2) / 0.6);
-        g.globalAlpha = Math.max(0, fade); g.strokeStyle = '#a9c2d4'; g.lineWidth = 1.6;
-        g.beginPath(); g.arc(x, y, r.s * (0.004 + ph * 0.035), 0, 7); g.stroke();
-        if (ph < 0.15) { g.fillStyle = '#cfe0ea'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+      // drops land at random spots and moments, like water flicked from the fingers
+      const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      for (let i = 0; i < 30; i++) {
+        const t0 = rnd(i + 7) * 2.1, age = this.t - t0; if (age < 0 || age > 0.9) continue;
+        const ph = age / 0.9, [x, y] = W2S(r, 0.12 + rnd(i) * 0.76, 0.12 + rnd(i + 99) * 0.76);
+        g.globalAlpha = (1 - ph) * 0.65; g.strokeStyle = '#a9c2d4'; g.lineWidth = 1.4;
+        g.beginPath(); g.arc(x, y, r.s * (0.004 + ph * 0.03), 0, 7); g.stroke();
+        if (ph < 0.2) { g.globalAlpha = 1 - ph / 0.2; g.fillStyle = '#cfe0ea'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+        // a wet spot stays where it fell
+        g.globalAlpha = 0.12 * Math.min(1, ph * 3); g.fillStyle = '#000'; g.beginPath(); g.arc(x, y, r.s * 0.02, 0, 7); g.fill();
       }
       g.restore();
     }
@@ -410,10 +448,13 @@ export class Craft {
     // colour sits under the lines
     for (const rg of this.regions) {
       if (!rg.col && !(rg.amt > 0)) continue;
-      for (const poly of [rg.poly, ...rg.copies]) {
+      const all = [[rg.poly, rg.holes], ...rg.copies.map((p, j) => [p, (rg.copyHoles || [])[j]])];
+      for (const [poly, holes] of all) {
         const [mx, my] = cen(poly);
         let far = 0; for (const p of poly) far = Math.max(far, near(p, [mx, my]));
-        g.save(); pathOf(g, r, poly); g.closePath(); g.clip();
+        g.save(); g.beginPath();
+        for (const ring of [poly, ...(holes || [])]) ring.forEach(([x, y], i) => { const [a, b] = W2S(r, x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }), g.closePath();
+        g.clip('evenodd');
         if (rg.under) { g.globalAlpha = 0.92; g.fillStyle = rg.under; g.fillRect(r.x, r.y, r.s, r.s); }
         const k = rg.pcol && rg.amt < 1 ? rg.amt : 1, col = rg.pcol && rg.amt < 1 ? rg.pcol : rg.col;
         const [a, b] = W2S(r, mx, my), rad = far * r.s * 1.05 * Math.sqrt(k);
@@ -421,6 +462,11 @@ export class Craft {
         const gr = grain(g); if (gr) { g.globalAlpha = 0.28; g.fillStyle = gr; g.beginPath(); g.arc(a, b, rad, 0, 7); g.fill(); }
         g.restore();
       }
+    }
+    if (this.phase === 'free' || (this.spec.free && this.phase === 'done')) {
+      const A2 = ART[this.art], w2 = (this.D.w || 0.0155) * r.s;
+      const mir = (pts, mx, my) => pts.map(([x, y]) => [mx ? 1 - x : x, my ? 1 - y : y]);
+      for (const st of this.free) for (const [mx, my] of [[0, 0], [1, 0], [0, 1], [1, 1]]) line(g, r, mir(st, mx, my), A2.line, w2);
     }
     // dots
     for (const d of this.dots) {
@@ -564,6 +610,12 @@ export class Craft {
       const k = (T * 0.55) % 1.25, e = Math.min(1, k), i = from + Math.round(span * (e * e * (3 - 2 * e)));
       const [x, y] = P(...pts[i]);
       drawGhost(g, 'point', x, y, size, a * (k > 1 ? 1 - (k - 1) * 4 : 1), (pts[Math.min(pts.length - 1, i + 1)][0] - pts[i][0]) > 0.002);
+      return;
+    }
+    if (ph === 'free') {
+      const k = (T * 0.5) % 1, ang = k * Math.PI * 2 - Math.PI / 2;
+      const [x, y] = P(0.5 + 0.065 * Math.cos(ang), 0.5 + 0.065 * Math.sin(ang));
+      drawGhost(g, 'point', x, y, size, a, Math.cos(ang) < 0);
       return;
     }
     if (ph === 'colour') {
