@@ -573,6 +573,13 @@ const FILL_IN_TUNE = 1.0;   // seconds of in-tune humming to fill a shape
 const FILL_OFF = 4.5;       // seconds if you're off the note
 const COLOUR_SA = 138.59;   // the drone's Sa (C#3); the octave doesn't matter
 
+// the completion music: a short phrase from "Indian" by Leberch (Pixabay), only when a whole level is done
+const COMPLETE = (() => { try { const a = new Audio('assets/audio/complete.mp3'); a.preload = 'auto'; a.volume = 0.6; return a; } catch { return null; } })();
+function playComplete() { if (!COMPLETE || S.droneMuted) return; try { COMPLETE.currentTime = 0; COMPLETE.volume = 0.6; COMPLETE.play().catch(() => {}); } catch { /* */ } }
+function stopComplete() {   // fade it out if you move on before it ends
+  if (!COMPLETE || COMPLETE.paused) return;
+  const f = setInterval(() => { COMPLETE.volume = Math.max(0, COMPLETE.volume - 0.06); if (COMPLETE.volume <= 0) { COMPLETE.pause(); clearInterval(f); } }, 40);
+}
 function playSwara(ci) {
   if (!melody || ci < 0) return;
   melody.play([[ci, 2]]);
@@ -906,7 +913,6 @@ function ritualFrame(now, dt, finger, pointerFresh) {
     if (e.type === 'dot') { G.puffUntil = now + 110; const [x, y] = R.L(view, e.x, e.y); for (let i = 0; i < 6; i++) R.sprinkleAt(x, y, 1); }
     if (e.type === 'lineStart') { log.first('t_first_line'); const t = TH.guides[e.line].text; if (t) say(t, 6000); }
     if (e.type === 'lineDone') {
-      if (melody) melody.play([[0, 0.5], [4, 0.5], [7, 1]]);
       if (e.line + 1 >= e.of) say(COPY.ritual.allDone, 3000); else if (Math.random() < 0.5) showFact();
     }
   }
@@ -1290,6 +1296,7 @@ $('start-btn').onclick = async () => {
 const wDoneSet = () => { try { return new Set(JSON.parse(localStorage.getItem('lp-wdone') || '[]')); } catch { return new Set(); } };
 function wMarkDone(id) { const d = wDoneSet(); d.add(id); try { localStorage.setItem('lp-wdone', JSON.stringify([...d])); } catch { /* no storage */ } }
 function startCraft(art, lv) {
+  stopComplete();
   hidePicker(); hideFact(); hideWReveal(); hideMap(); setArt(art);
   W = new Craft({ art, design: lv.design, free: lv.free, prep: lv.prep, coats: lv.coats, dots: lv.dots, colour: lv.colour, level: lv.id });
   W.lv = lv; G.mode = 'craft'; $('guide').classList.add('show'); GU.demo = undefined; GU.title = GU.sub = GU.prog = '';
@@ -1331,7 +1338,6 @@ function craftFrame(now, dt, pointerFresh) {
   const evs = W.update(dt, pt, view, inp);
   for (const e of evs) {
     if (e.type === 'coat' || e.type === 'prepped') {
-      if (melody) melody.play([[0, 0.4], [4, 0.4], [7, 0.8]]);
 
     }
     if (e.type === 'phase') {
@@ -1339,14 +1345,11 @@ function craftFrame(now, dt, pointerFresh) {
       if (e.phase === 'trace' && S.pointerSource === 'hand') setTimeout(() => coach(W.task && W.task.kind === 'tap' ? 'tap' : 'draw'), 400);
       if (e.phase === 'colour') { $('colour-done').hidden = false; $('colour-done').textContent = COPY.craft.colourDone; if (S.pointerSource === 'hand') coach('burst'); }
       if (e.phase === 'done') craftFinished();
-      if (e.phase === 'water' && melody) [0, 350, 700, 1100].forEach((d, i) => setTimeout(() => melody.play([[[4, 6, 7, 5][i], 0.25]]), d));   // drops
     }
-    if (e.type === 'pickup') { log.count('pickups'); if (e.grab) log.count('grabs'); G.wTook = true; if (melody) melody.play([[2, 0.25]]); }
+    if (e.type === 'pickup') { log.count('pickups'); if (e.grab) log.count('grabs'); G.wTook = true; }
     if (e.type === 'empty') log.count('flour_empty');
-    if (e.type === 'dot') { log.count('dots'); if (melody) melody.play([[4, 0.2]]); }
-    if (e.type === 'tap') { if (melody) melody.play([[4, 0.25]]); }
-    if (e.type === 'lineDone' && melody) melody.play([[0, 0.3], [7, 0.5]]);
-    if (e.type === 'burst') { log.count('bursts'); if (melody) melody.play([[5, 0.3]]); }
+    if (e.type === 'dot') { log.count('dots'); }
+    if (e.type === 'burst') { log.count('bursts'); }
     if (e.type === 'undo') { log.count('undos'); say(COPY.undone, 1500); }
   }
   G.sandHold = W.drawing ? 0.18 : Math.max(0, (G.sandHold || 0) - dt);   // flour sound only while a line is growing or powder pours
@@ -1383,10 +1386,10 @@ function craftFinished() {
   const lv = W.lv, art = W.art;
   if (art === 'warli') wMarkDone(lv.id); else markDone(lv.id);
   log.append('timeline', `${art} L${lv.id} done`); log.save();
-  if (melody) melody.play([[0, 0.5], [2, 0.5], [4, 0.5], [7, 1]]);
+  playComplete();
   setTimeout(() => {
     $('wreveal-title').textContent = lv.reveal.title; $('wreveal-body').textContent = lv.reveal.body;
-    $('wreveal-src').textContent = art === 'warli' ? COPY.warli.sources : COPY.reflectSources;
+    $('wreveal-src').textContent = (art === 'warli' ? COPY.warli.sources : COPY.reflectSources) + ' Music: “Indian” by Leberch (Pixabay).';
     { // just the board, at full resolution, so it stays sharp
       const br = boardRect(view), d = canvas.width / view.w, c2 = document.createElement('canvas'); c2.width = c2.height = Math.round(br.s * d);
       c2.getContext('2d').drawImage(canvas, br.x * d, br.y * d, br.s * d, br.s * d, 0, 0, c2.width, c2.height);
