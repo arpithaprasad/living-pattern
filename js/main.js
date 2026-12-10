@@ -353,6 +353,9 @@ function renderSteps(list, levels, done, pick) {
   });
 }
 $('picker-free').onclick = () => startLevel(COPY.levels[4]);
+// a refresher, any time: the lesson for this art, or the warm-up
+$('picker-walk').onclick = () => startWalk(() => showPicker(), S.art === 'warli' ? 'warli' : 'kolam');
+$('picker-warm').onclick = () => { hidePicker(); S.afterWarm = () => showPicker(); tutorial.start(); };
 
 function drawThumb(c, state, shape, quarters = false) {
   const g = c.getContext('2d'), k = new Kolam(CONFIG.n, shape), u = c.width * 0.86 / (k.W + 1), o = c.width * 0.07 + u / 2, oy = c.height - c.width * 0.93 + u / 2;

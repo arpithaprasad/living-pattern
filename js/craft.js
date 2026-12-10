@@ -102,7 +102,7 @@ const GHOST = {};
 function ghostImg(key) {
   if (GHOST[key] || typeof Image === 'undefined' || !GLYPH[key]) return GHOST[key];
   const svg = GLYPH[key].replace('<svg class="glyph" aria-hidden="true"', '<svg xmlns="http://www.w3.org/2000/svg"')
-    .replace('>', `><style>.g-hand{fill:${GHOST_COL};stroke:#2a1712;stroke-width:1.6;paint-order:stroke}.g-mat{fill:#f6eedd}</style>`);
+    .replace('>', `><style>.g-hand{fill:${GHOST_COL};stroke:#2a1712;stroke-width:1.6;paint-order:stroke}.g-mat{display:none}</style>`);
   const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); GHOST[key] = im; return im;
 }
 // where each glyph's working fingertip sits inside its 96×96 box
@@ -111,10 +111,6 @@ function drawGhost(g, key, x, y, size, alpha, flip = false) {
   const im = ghostImg(key); if (!im || !im.complete || !im.naturalWidth || alpha <= 0.01) return;
   const [tx, ty] = TIP[key] || [48, 48], k = size / 96;
   g.save(); g.globalAlpha = alpha; g.translate(x, y); if (flip) g.scale(-1, 1);
-  // a soft dark halo so the hand reads over white lines and bright colour
-  const cx = (48 - tx) * k, cy = (48 - ty) * k, hr = size * 0.62;
-  const hg = g.createRadialGradient(cx, cy, 0, cx, cy, hr); hg.addColorStop(0, 'rgba(24,14,10,.55)'); hg.addColorStop(1, 'rgba(24,14,10,0)');
-  g.fillStyle = hg; g.beginPath(); g.arc(cx, cy, hr, 0, 7); g.fill();
   g.drawImage(im, -tx * k, -ty * k, size, size); g.restore();
 }
 
@@ -571,10 +567,6 @@ export class Craft {
       const b = this.bowls()[i], [x, y] = P(b.x, b.y), k = (T * 0.6) % 1;
       const down = k < 0.3 ? k / 0.3 : k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25, ease = down * down * (3 - 2 * down);
       drawGhost(g, 'sweep', x, y - size * 0.42 + ease * size * 0.3, size, a);
-      if (k >= 0.3 && k < 0.75) {   // the hold: a ring fills around the bowl, like the real one
-        const f = (k - 0.3) / 0.45; g.save(); g.globalAlpha = a; g.strokeStyle = GHOST_COL; g.lineWidth = 3;
-        g.beginPath(); g.arc(x, y, r.s * 0.06, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke(); g.restore();
-      }
     };
     if (ph === 'sweep') {   // wave the open hand across, like a broom
       const k = (T * 0.45) % 1, s2 = Math.sin(k * Math.PI * 2);
@@ -586,8 +578,6 @@ export class Craft {
       const k = (T * 0.35) % 1, ang = k * Math.PI * 2;
       const [x, y] = P(0.5 + 0.2 * Math.cos(ang), 0.52 + 0.16 * Math.sin(ang));
       drawGhost(g, 'plaster', x, y, size * 1.2, a);
-      g.save(); g.globalAlpha = a * 0.5; g.strokeStyle = GHOST_COL; g.lineWidth = 2; g.setLineDash([6, 8]);
-      const [cx, cy] = P(0.5, 0.52); g.beginPath(); g.ellipse(cx, cy, r.s * 0.2, r.s * 0.16, 0, 0, 7); g.stroke(); g.restore();
       return;
     }
     if (this.needsMaterial && this.supply <= 0) return bowl();
@@ -595,7 +585,6 @@ export class Craft {
       const d = this.dots.find(d => !d.on); if (!d) return;
       const [x, y] = P(d.x, d.y), k = (T * 0.8) % 1;
       drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - (k < 0.55 ? size * 0.25 * (1 - k / 0.55) : 0), size, a);
-      if (k >= 0.55) { g.save(); g.globalAlpha = a * (1 - (k - 0.55) / 0.45); g.strokeStyle = GHOST_COL; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6 + 18 * (k - 0.55), 0, 7); g.stroke(); g.restore(); }
       return;
     }
     if (ph === 'trace') {
@@ -603,7 +592,6 @@ export class Craft {
       if (Tk.kind === 'tap') {
         const [x, y] = P(Tk.x, Tk.y), k = (T * 0.8) % 1;
         drawGhost(g, k < 0.55 ? 'pinch' : 'drop', x, y - (k < 0.55 ? size * 0.2 * (1 - k / 0.55) : 0), size, a);
-        if (k >= 0.55) { g.save(); g.globalAlpha = a * (1 - (k - 0.55) / 0.45); g.fillStyle = GHOST_COL; g.beginPath(); g.arc(x, y, 6 + 22 * (k - 0.55), 0, 7); g.fill(); g.restore(); }
         return;
       }
       const pts = Tk.pts, from = Math.min(pts.length - 1, Tk.k || 0), span = Math.min(pts.length - 1 - from, Math.max(12, Math.round(pts.length * 0.35)));
@@ -623,9 +611,6 @@ export class Craft {
       const rg = this.regions.find(q => !q.col); if (!rg) return;
       const [x, y] = P(rg.cx, rg.cy);
       drawGhost(g, 'point', x, y, size, a);
-      g.save(); g.fillStyle = this.held.c;
-      for (let j = 0; j < 4; j++) { const q = (T * 1.2 + j / 4) % 1; g.globalAlpha = a * (1 - q); g.beginPath(); g.arc(x + (j - 1.5) * 3, y + 6 + q * 26, 2.6, 0, 7); g.fill(); }
-      g.restore();
     }
   }
 
@@ -645,7 +630,6 @@ export class Craft {
       g.beginPath(); g.arc(pt.x, pt.y, 12, 0, 7); g.stroke();
       g.setLineDash([]); g.strokeStyle = A.line; g.lineWidth = 4;
       g.beginPath(); g.arc(pt.x, pt.y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.supply); g.stroke();
-      if (this.bowlFill > 0 && this.supply < 0.95) { g.strokeStyle = '#f3eee3'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.bowlFill); g.stroke(); }
       if (this.dwell > 0) { g.strokeStyle = '#f0a830'; g.lineWidth = 3; g.beginPath(); g.arc(pt.x, pt.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, this.dwell / 1.2)); g.stroke(); }
     }
     g.restore();
